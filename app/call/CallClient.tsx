@@ -14,6 +14,7 @@ import { logCallEntryBlocked } from "@/lib/entryFlowLog";
 import { buildInviteRoomUrl } from "@/lib/appOrigin";
 import { shareOrCopyInviteUrl } from "@/lib/inviteShare";
 import SharedCanvasBoard from "./SharedCanvasBoard";
+import YouTubeWatchParty from "./YouTubeWatchParty";
 import CallRoomView from "./CallRoomView";
 import CallVoiceLayer from "./CallVoiceLayer";
 import {
@@ -3971,6 +3972,11 @@ export default function CallClient() {
       roomTitle={classRoomTitle || "通話ルーム"}
       categoryLabel="フリークラス"
       boardSlot={sessionId ? <SharedCanvasBoard sessionId={sessionId} /> : null}
+      youtubeSlot={
+        sessionId ? (
+          <YouTubeWatchParty sessionId={sessionId} deviceId={deviceId} />
+        ) : null
+      }
       messagesSlot={
         <SessionMessages
           sessionId={sessionId}

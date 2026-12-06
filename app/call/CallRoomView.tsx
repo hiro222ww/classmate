@@ -51,6 +51,8 @@ export type CallRoomViewProps = {
   voiceLayer?: ReactNode;
   entryGateSlot?: ReactNode;
   boardSlot?: ReactNode;
+  /** Optional YouTube watch-party surface (shown as 動画 tab when provided). */
+  youtubeSlot?: ReactNode;
   messagesSlot?: ReactNode;
   profileModalSlot?: ReactNode;
   /** Extra banners (e.g. demo scene messages) rendered after production banners. */
@@ -130,7 +132,7 @@ export type CallRoomViewProps = {
   micLevel: number;
 };
 
-type SurfaceTab = "board" | "chat";
+type SurfaceTab = "board" | "youtube" | "chat";
 
 function DockMicIcon({ muted }: { muted: boolean }) {
   return (
@@ -164,6 +166,7 @@ export default function CallRoomView({
   voiceLayer,
   entryGateSlot,
   boardSlot,
+  youtubeSlot,
   messagesSlot,
   profileModalSlot,
   bannerSlot,
@@ -569,7 +572,10 @@ export default function CallRoomView({
           <div className="cm-call-class-promote-slot">{classVoteSlot}</div>
         ) : null}
 
-        <section className="cm-call-surface" aria-label="黒板とチャット">
+        <section
+          className="cm-call-surface"
+          aria-label={youtubeSlot ? "黒板・動画・チャット" : "黒板とチャット"}
+        >
           <div className="cm-call-surface-tabs" role="tablist" aria-label="表示切替">
             <button
               type="button"
@@ -585,6 +591,22 @@ export default function CallRoomView({
             >
               黒板
             </button>
+            {youtubeSlot ? (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={surfaceTab === "youtube"}
+                className={[
+                  "cm-call-surface-tab",
+                  surfaceTab === "youtube" ? "cm-call-surface-tab--active" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+                onClick={() => setSurfaceTab("youtube")}
+              >
+                動画
+              </button>
+            ) : null}
             <button
               type="button"
               role="tab"
@@ -613,6 +635,22 @@ export default function CallRoomView({
           >
             {boardSlot}
           </div>
+          {youtubeSlot ? (
+            <div
+              className={[
+                "cm-call-surface-panel",
+                surfaceTab === "youtube"
+                  ? ""
+                  : "cm-call-surface-panel--inactive",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              role="tabpanel"
+              aria-hidden={surfaceTab !== "youtube"}
+            >
+              {youtubeSlot}
+            </div>
+          ) : null}
           <div
             className={[
               "cm-call-surface-panel",
