@@ -1,4 +1,5 @@
-export const CURRENT_LEGAL_CONSENT_VERSION = "2026-06-10";
+/** Bump when terms / privacy / guidelines eligibility text changes. */
+export const CURRENT_LEGAL_CONSENT_VERSION = "2026-12-06";
 
 export type LegalConsentFields = {
   terms_agreed_at?: string | null;

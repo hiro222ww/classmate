@@ -27,7 +27,7 @@ export default function GuidelinesPage() {
 
       <SectionTitle>対象者</SectionTitle>
       <p style={{ marginBottom: 16 }}>
-        大学生・専門学生・社会人向けです。高校生以下は利用できません。
+        満15歳以上の方が対象です（高校生を含みます）。18歳未満の方は、親権者等の法定代理人の同意を得たうえでご利用ください。
       </p>
 
       <SectionTitle>してよいこと</SectionTitle>

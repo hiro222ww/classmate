@@ -30,9 +30,35 @@ describe("agePolicy production lock", () => {
     ).toBe(false);
   });
 
-  it("blocks under-18 join in post_high_school_only", () => {
-    expect(checkSelfAgeForJoin(17, "post_high_school_only").ok).toBe(false);
+  it("allows 15+ join in post_high_school_only; blocks under 15", () => {
+    expect(checkSelfAgeForJoin(14, "post_high_school_only").ok).toBe(false);
+    expect(checkSelfAgeForJoin(15, "post_high_school_only").ok).toBe(true);
+    expect(checkSelfAgeForJoin(17, "post_high_school_only").ok).toBe(true);
     expect(checkSelfAgeForJoin(18, "post_high_school_only").ok).toBe(true);
+  });
+
+  it("requires guardian consent for 15-17 in default mode", () => {
+    expect(
+      checkProfileRegistrationAge({
+        age: 15,
+        mode: "post_high_school_only",
+        guardianConsent: true,
+      }).ok
+    ).toBe(true);
+    expect(
+      checkProfileRegistrationAge({
+        age: 17,
+        mode: "post_high_school_only",
+        guardianConsent: false,
+      }).ok
+    ).toBe(false);
+    expect(
+      checkProfileRegistrationAge({
+        age: 18,
+        mode: "post_high_school_only",
+        guardianConsent: false,
+      }).ok
+    ).toBe(true);
   });
 
   it("allows 17-year-old profile when minor_separated_test with guardian consent", () => {
@@ -52,11 +78,12 @@ describe("agePolicy production lock", () => {
     ).toBe(false);
   });
 
-  it("rejects under-18 profile when minors disabled", () => {
+  it("rejects under-15 profile in default mode", () => {
     expect(
       checkProfileRegistrationAge({
-        age: 17,
+        age: 14,
         mode: "post_high_school_only",
+        guardianConsent: true,
       }).ok
     ).toBe(false);
   });

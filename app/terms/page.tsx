@@ -36,8 +36,7 @@ export default function TermsPage() {
 
       <SectionTitle>第2条（対象者）</SectionTitle>
       <p style={{ marginBottom: 16 }}>
-        本サービスは、大学生・専門学生・社会人向けのテーマ別グループ音声交流サービスです。
-        18歳未満および高校生以下の方は利用できません。
+        本サービスは、満15歳以上の方が利用できるテーマ別のグループ音声交流サービスです。18歳未満の方は、親権者等の法定代理人の同意を得たうえでご利用ください。
       </p>
 
       <SectionTitle>第3条（サービス内容）</SectionTitle>

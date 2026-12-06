@@ -32,6 +32,10 @@ function buildMinimumProfileForm(
   form.append("device_id", deviceId);
   form.append("display_name", values.displayName);
   form.append("declared_age", String(values.declaredAge));
+  form.append(
+    "guardian_consent",
+    values.guardianConsent === true ? "true" : "false"
+  );
   form.append("terms_agreed", "true");
   form.append("privacy_agreed", "true");
   form.append("guidelines_agreed", "true");

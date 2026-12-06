@@ -534,6 +534,8 @@ async function postMinimumProfile(req: Request, form: FormData) {
     const device_id = normalizeString(form.get("device_id"));
     const display_name = normalizeString(form.get("display_name"));
     const declaredAge = normalizeDeclaredAge(form.get("declared_age"));
+    const guardianConsent =
+      normalizeString(form.get("guardian_consent")) === "true";
 
     const termsAgreed = parseLegalAgreementFlag(form.get("terms_agreed"));
     const privacyAgreed = parseLegalAgreementFlag(form.get("privacy_agreed"));
@@ -598,7 +600,7 @@ async function postMinimumProfile(req: Request, form: FormData) {
     if (!shouldBypassProfileAgeGates(opsTest)) {
       const ageGuard = await enforceProfileSaveAge({
         age: declaredAge,
-        guardianConsent: false,
+        guardianConsent,
       });
       if (!ageGuard.ok) {
         return joinAgeGuardResponse(ageGuard);
