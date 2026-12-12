@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isLiveCallHopJoinable,
   rankLiveCallHopCandidates,
+  shouldEvictJoinerForCapacity,
   shouldOfferNextLiveCall,
   type LiveCallHopCandidate,
 } from "@/lib/liveCallHop";
@@ -100,5 +101,29 @@ describe("liveCallHop", () => {
       ],
     });
     expect(ranked.map((row) => row.sessionId)).toEqual(["music-room", "other-emptyish"]);
+  });
+
+  it("evicts the newest joiner when concurrent joins exceed capacity", () => {
+    const members = [
+      { deviceId: "a", joinedAt: "2026-01-01T00:00:00.000Z" },
+      { deviceId: "b", joinedAt: "2026-01-01T00:00:01.000Z" },
+      { deviceId: "c", joinedAt: "2026-01-01T00:00:02.000Z" },
+      { deviceId: "d", joinedAt: "2026-01-01T00:00:03.000Z" },
+      { deviceId: "e", joinedAt: "2026-01-01T00:00:04.000Z" },
+      { deviceId: "f", joinedAt: "2026-01-01T00:00:05.000Z" },
+    ];
+    expect(
+      shouldEvictJoinerForCapacity({ members, selfDeviceId: "f", capacity: 5 })
+    ).toBe(true);
+    expect(
+      shouldEvictJoinerForCapacity({ members, selfDeviceId: "a", capacity: 5 })
+    ).toBe(false);
+    expect(
+      shouldEvictJoinerForCapacity({
+        members: members.slice(0, 5),
+        selfDeviceId: "e",
+        capacity: 5,
+      })
+    ).toBe(false);
   });
 });

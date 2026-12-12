@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isQuickTalkCancelledStatus,
   pickQuickTalkLiveCandidates,
   shouldAutoRematchWhenAlone,
 } from "@/lib/quickTalkPolicy";
@@ -124,5 +125,11 @@ describe("quickTalkMatch policy", () => {
         graceElapsed: true,
       })
     ).toBe(false);
+  });
+
+  it("treats cancelled queue rows as a stop, not a join", () => {
+    expect(isQuickTalkCancelledStatus("cancelled")).toBe(true);
+    expect(isQuickTalkCancelledStatus("waiting")).toBe(false);
+    expect(isQuickTalkCancelledStatus("matched")).toBe(false);
   });
 });

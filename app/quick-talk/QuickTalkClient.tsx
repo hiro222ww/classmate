@@ -220,6 +220,11 @@ export default function QuickTalkClient() {
         });
         if (currentSessionId) {
           adoptMicCacheForSession(PENDING_CALL_MIC_SESSION);
+          setSessionId("");
+          setClassId("");
+          setMembers([]);
+          setPeerStates({});
+          setRemoteSpeaking({});
         }
         const res = await fetch("/api/quick-talk/next", {
           method: "POST",

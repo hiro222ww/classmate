@@ -36,6 +36,10 @@ export function pickQuickTalkLiveCandidates(params: {
   });
 }
 
+export function isQuickTalkCancelledStatus(status: string | null | undefined): boolean {
+  return String(status ?? "").trim().toLowerCase() === "cancelled";
+}
+
 export function shouldAutoRematchWhenAlone(params: {
   otherMemberCount: number;
   userStopped: boolean;

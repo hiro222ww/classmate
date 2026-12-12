@@ -101,3 +101,35 @@ export function shouldOfferNextLiveCall(params: {
     params.inCallOtherCount <= 0
   );
 }
+
+/** After a concurrent join, evict the newest members past capacity. */
+export function shouldEvictJoinerForCapacity(params: {
+  members: Array<{ deviceId: string; joinedAt?: string | null }>;
+  selfDeviceId: string;
+  capacity: number;
+}): boolean {
+  const selfId = String(params.selfDeviceId ?? "").trim();
+  const capacity = Math.max(
+    1,
+    Math.min(
+      LIVE_CALL_MAX_CAPACITY,
+      Math.floor(Number(params.capacity) || LIVE_CALL_MAX_CAPACITY)
+    )
+  );
+  const unique = new Map<string, string>();
+  for (const row of params.members) {
+    const id = String(row.deviceId ?? "").trim();
+    if (!id) continue;
+    const joinedAt = String(row.joinedAt ?? "").trim();
+    const prev = unique.get(id);
+    if (!prev || joinedAt < prev) unique.set(id, joinedAt);
+  }
+  if (!unique.has(selfId)) return false;
+  if (unique.size <= capacity) return false;
+  const ordered = [...unique.entries()].sort((a, b) => {
+    if (a[1] !== b[1]) return a[1].localeCompare(b[1]);
+    return a[0].localeCompare(b[0]);
+  });
+  const index = ordered.findIndex(([id]) => id === selfId);
+  return index >= capacity;
+}

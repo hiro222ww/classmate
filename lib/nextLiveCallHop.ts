@@ -6,6 +6,7 @@ import { upsertClassPresenceGuarded } from "@/lib/presenceRoomUpsert";
 import { isJoinAllowedDeviceId } from "@/lib/deviceIdValidation";
 import {
   rankLiveCallHopCandidates,
+  shouldEvictJoinerForCapacity,
   type LiveCallHopCandidate,
 } from "@/lib/liveCallHop";
 
@@ -255,6 +256,32 @@ export async function joinLiveCallDestination(params: {
     displayName: params.displayName,
   });
   if (!joined.ok) return false;
+
+  const { data: afterMembers } = await supabaseAdmin
+    .from("session_members")
+    .select("device_id,joined_at")
+    .eq("session_id", params.dest.sessionId);
+  const overCapacity = shouldEvictJoinerForCapacity({
+    members: (afterMembers ?? []).map((row) => ({
+      deviceId: String(row.device_id ?? "").trim(),
+      joinedAt: row.joined_at ? String(row.joined_at) : null,
+    })),
+    selfDeviceId: params.deviceId,
+    capacity: params.dest.capacity,
+  });
+  if (overCapacity) {
+    await leaveLiveCallMembership(
+      {
+        sessionId: params.dest.sessionId,
+        classId: params.dest.classId,
+        displayName: params.displayName,
+        worldKey: null,
+        topicKey: null,
+      },
+      params.deviceId
+    );
+    return false;
+  }
 
   await supabaseAdmin
     .from("session_members")

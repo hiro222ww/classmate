@@ -18,7 +18,10 @@ import {
   loadLiveCallCandidatesForHop,
   loadLiveCallMembershipSnapshot,
 } from "@/lib/nextLiveCallHop";
-import { pickQuickTalkLiveCandidates } from "@/lib/quickTalkPolicy";
+import {
+  isQuickTalkCancelledStatus,
+  pickQuickTalkLiveCandidates,
+} from "@/lib/quickTalkPolicy";
 
 export const QUICK_TALK_QUEUE_FRESH_MS = 45_000;
 export const QUICK_TALK_CLASS_NAME = "サクッと通話";
@@ -36,6 +39,10 @@ export type QuickTalkMatchOk =
   | {
       ok: true;
       status: "waiting";
+    }
+  | {
+      ok: true;
+      status: "cancelled";
     };
 
 export type QuickTalkMatchErr = {
@@ -52,6 +59,7 @@ type QueueRow = {
   device_id?: string | null;
   display_name?: string | null;
   status?: string | null;
+  claimed_by?: string | null;
   exclude_session_id?: string | null;
   exclude_class_id?: string | null;
   exclude_device_ids?: string[] | null;
@@ -125,7 +133,7 @@ async function loadQueueRow(deviceId: string): Promise<QueueRow | null> {
   const { data } = await supabaseAdmin
     .from("quick_talk_queue")
     .select(
-      "device_id,display_name,status,exclude_session_id,exclude_class_id,exclude_device_ids,matched_session_id,matched_class_id"
+      "device_id,display_name,status,claimed_by,exclude_session_id,exclude_class_id,exclude_device_ids,matched_session_id,matched_class_id"
     )
     .eq("device_id", deviceId)
     .maybeSingle();
@@ -204,25 +212,38 @@ async function upsertWaiting(params: {
   excludeClassId?: string | null;
   excludeDeviceIds: string[];
 }) {
+  if (await isDeviceCancelled(params.deviceId)) return;
   const nowIso = new Date().toISOString();
-  const { error } = await supabaseAdmin.from("quick_talk_queue").upsert(
-    {
-      device_id: params.deviceId,
-      display_name: params.displayName,
-      status: "waiting",
-      exclude_session_id: params.excludeSessionId || null,
-      exclude_class_id: params.excludeClassId || null,
-      exclude_device_ids: params.excludeDeviceIds,
-      matched_session_id: null,
-      matched_class_id: null,
-      claimed_by: null,
-      claimed_at: null,
-      last_seen_at: nowIso,
-    },
-    { onConflict: "device_id" }
-  );
-  if (error) {
-    console.warn("[quick-talk] queue upsert failed", error.message);
+  const payload = {
+    display_name: params.displayName,
+    status: "waiting",
+    exclude_session_id: params.excludeSessionId || null,
+    exclude_class_id: params.excludeClassId || null,
+    exclude_device_ids: params.excludeDeviceIds,
+    matched_session_id: null,
+    matched_class_id: null,
+    claimed_by: null,
+    claimed_at: null,
+    last_seen_at: nowIso,
+  };
+  const { data: updated, error: updateError } = await supabaseAdmin
+    .from("quick_talk_queue")
+    .update(payload)
+    .eq("device_id", params.deviceId)
+    .neq("status", "cancelled")
+    .select("device_id");
+  if (updateError) {
+    console.warn("[quick-talk] queue update failed", updateError.message);
+    return;
+  }
+  if (updated?.length) return;
+  if (await isDeviceCancelled(params.deviceId)) return;
+  const { error: insertError } = await supabaseAdmin.from("quick_talk_queue").insert({
+    device_id: params.deviceId,
+    ...payload,
+  });
+  if (insertError && insertError.code !== "23505") {
+    console.warn("[quick-talk] queue insert failed", insertError.message);
   }
 }
 
@@ -242,11 +263,42 @@ async function markMatched(params: {
       claimed_at: null,
       last_seen_at: nowIso,
     })
-    .in("device_id", params.deviceIds);
+    .in("device_id", params.deviceIds)
+    .neq("status", "cancelled");
 }
 
 export async function clearQuickTalkQueue(deviceId: string) {
   await supabaseAdmin.from("quick_talk_queue").delete().eq("device_id", deviceId);
+}
+
+async function isDeviceCancelled(deviceId: string) {
+  const row = await loadQueueRow(deviceId);
+  return isQuickTalkCancelledStatus(row?.status);
+}
+
+async function abandonJoinIfCancelled(params: {
+  deviceId: string;
+  sessionId: string;
+  classId: string;
+}) {
+  if (!(await isDeviceCancelled(params.deviceId))) return false;
+  const source = await loadLiveCallMembershipSnapshot(
+    params.sessionId,
+    params.classId,
+    params.deviceId
+  );
+  if (source) {
+    await leaveLiveCallMembership(source, params.deviceId);
+    await closeEmptySessionIfNeeded(supabaseAdmin, params.sessionId);
+  }
+  return true;
+}
+
+async function waiterStillClaimed(claimerDeviceId: string, waiterDeviceId: string) {
+  const row = await loadQueueRow(waiterDeviceId);
+  if (!row || isQuickTalkCancelledStatus(row.status)) return false;
+  if (String(row.status ?? "").trim() !== "claimed") return false;
+  return String(row.claimed_by ?? "").trim() === claimerDeviceId;
 }
 
 export async function heartbeatQuickTalkQueue(deviceId: string): Promise<QuickTalkMatchResult> {
@@ -259,6 +311,9 @@ export async function heartbeatQuickTalkQueue(deviceId: string): Promise<QuickTa
 
   const row = await loadQueueRow(deviceId);
   const status = String(row?.status ?? "").trim();
+  if (isQuickTalkCancelledStatus(status)) {
+    return { ok: true, status: "cancelled" };
+  }
   const sessionId = String(row?.matched_session_id ?? "").trim();
   const classId = String(row?.matched_class_id ?? "").trim();
   if (status === "matched" && sessionId && classId) {
@@ -403,6 +458,10 @@ async function createPairedClass(params: {
   claimer: { deviceId: string; displayName: string };
   waiter: { deviceId: string; displayName: string };
 }): Promise<{ classId: string; sessionId: string } | null> {
+  if (await isDeviceCancelled(params.claimer.deviceId)) return null;
+  if (!(await waiterStillClaimed(params.claimer.deviceId, params.waiter.deviceId))) {
+    return null;
+  }
   const suffix = params.claimer.deviceId.replace(/-/g, "").slice(-4);
   const { data: classRow, error: classError } = await supabaseAdmin
     .from("classes")
@@ -438,6 +497,13 @@ async function createPairedClass(params: {
     return null;
   }
   const sessionId = String(sessionRow.id);
+  if (
+    (await isDeviceCancelled(params.claimer.deviceId)) ||
+    !(await waiterStillClaimed(params.claimer.deviceId, params.waiter.deviceId))
+  ) {
+    await closeEmptySessionIfNeeded(supabaseAdmin, sessionId);
+    return null;
+  }
   const waiterOk = await addMemberToCall({
     classId,
     sessionId,
@@ -537,6 +603,14 @@ async function tryPairWaiter(params: {
     await releaseClaimedWaiter(waiter.deviceId);
     return null;
   }
+  if (await isDeviceCancelled(params.deviceId)) {
+    await releaseClaimedWaiter(waiter.deviceId);
+    return null;
+  }
+  if (!(await waiterStillClaimed(params.deviceId, waiter.deviceId))) {
+    await releaseClaimedWaiter(waiter.deviceId);
+    return null;
+  }
   const created = await createPairedClass({
     claimer: { deviceId: params.deviceId, displayName: params.displayName },
     waiter: { deviceId: waiter.deviceId, displayName: waiter.displayName },
@@ -600,10 +674,20 @@ export async function matchQuickTalk(params: {
   const excludeDeviceIds = uniqueIds(params.excludeDeviceIds);
 
   const queueRow = await loadQueueRow(deviceId);
-  const queuedSessionId = String(queueRow?.matched_session_id ?? "").trim();
-  const queuedClassId = String(queueRow?.matched_class_id ?? "").trim();
+  if (isQuickTalkCancelledStatus(queueRow?.status)) {
+    if (params.reason !== "first") {
+      return { ok: true, status: "cancelled" };
+    }
+    await clearQuickTalkQueue(deviceId);
+  }
+
+  const freshQueueRow = isQuickTalkCancelledStatus(queueRow?.status)
+    ? null
+    : queueRow;
+  const queuedSessionId = String(freshQueueRow?.matched_session_id ?? "").trim();
+  const queuedClassId = String(freshQueueRow?.matched_class_id ?? "").trim();
   if (
-    String(queueRow?.status ?? "") === "matched" &&
+    String(freshQueueRow?.status ?? "") === "matched" &&
     queuedSessionId &&
     queuedClassId &&
     queuedSessionId !== excludeSessionId
@@ -673,6 +757,15 @@ export async function matchQuickTalk(params: {
     console.log(
       `[quick-talk] joined-existing session=${tail(joinedLive.sessionId)} device=${deviceId.slice(-4)}`
     );
+    if (
+      await abandonJoinIfCancelled({
+        deviceId,
+        sessionId: joinedLive.sessionId,
+        classId: joinedLive.classId,
+      })
+    ) {
+      return { ok: true, status: "cancelled" };
+    }
     await ensureSingleInCallSession(deviceId, joinedLive.sessionId);
     return {
       ok: true,
@@ -700,6 +793,15 @@ export async function matchQuickTalk(params: {
     console.log(
       `[quick-talk] created session=${tail(paired.sessionId)} device=${deviceId.slice(-4)}`
     );
+    if (
+      await abandonJoinIfCancelled({
+        deviceId,
+        sessionId: paired.sessionId,
+        classId: paired.classId,
+      })
+    ) {
+      return { ok: true, status: "cancelled" };
+    }
     await ensureSingleInCallSession(deviceId, paired.sessionId);
     return {
       ok: true,
@@ -732,6 +834,15 @@ export async function matchQuickTalk(params: {
       classId: pairedAfterWait.classId,
       meta: { reason: params.reason ?? "first", race: "after_enqueue" },
     });
+    if (
+      await abandonJoinIfCancelled({
+        deviceId,
+        sessionId: pairedAfterWait.sessionId,
+        classId: pairedAfterWait.classId,
+      })
+    ) {
+      return { ok: true, status: "cancelled" };
+    }
     await ensureSingleInCallSession(deviceId, pairedAfterWait.sessionId);
     return {
       ok: true,
@@ -739,6 +850,10 @@ export async function matchQuickTalk(params: {
       ...pairedAfterWait,
       matchKind: "created",
     };
+  }
+
+  if (await isDeviceCancelled(deviceId)) {
+    return { ok: true, status: "cancelled" };
   }
 
   await recordQuickTalkFunnel({
@@ -820,7 +935,19 @@ export async function cancelQuickTalk(params: {
     return { ok: true };
   }
 
-  await clearQuickTalkQueue(deviceId);
+  const nowIso = new Date().toISOString();
+  await supabaseAdmin.from("quick_talk_queue").upsert(
+    {
+      device_id: deviceId,
+      status: "cancelled",
+      matched_session_id: null,
+      matched_class_id: null,
+      claimed_by: null,
+      claimed_at: null,
+      last_seen_at: nowIso,
+    },
+    { onConflict: "device_id" }
+  );
 
   if (sessionId && classId) {
     const source = await loadLiveCallMembershipSnapshot(sessionId, classId, deviceId);
@@ -864,8 +991,8 @@ export function jsonMatchResult(result: QuickTalkMatchResult) {
       { status: result.statusCode ?? 400 }
     );
   }
-  if (result.status === "waiting") {
-    return NextResponse.json({ ok: true, status: "waiting" });
+  if (result.status === "waiting" || result.status === "cancelled") {
+    return NextResponse.json({ ok: true, status: result.status });
   }
   return NextResponse.json({
     ok: true,
