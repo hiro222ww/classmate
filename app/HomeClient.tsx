@@ -20,6 +20,7 @@ import { HomeThemeGrid } from "@/components/home/HomeThemeGrid";
 import { MyClassCard } from "@/components/home/MyClassCard";
 import { MyClassEmpty } from "@/components/home/MyClassEmpty";
 import { RandomTalkCta } from "@/components/home/RandomTalkCta";
+import { QuickTalkCta } from "@/components/home/QuickTalkCta";
 import { ExperienceSessionCard } from "@/components/home/ExperienceSessionCard";
 import type { ExperiencePhase } from "@/lib/experience/types";
 import HomeMenuSheet from "@/components/HomeMenuSheet";
@@ -3135,6 +3136,40 @@ console.log("[home] resolved ids", { classId, sessionId, json });
           onGoRandom={() => {
             const el = document.getElementById("cm-home-random");
             el?.scrollIntoView({ behavior: "smooth", block: "center" });
+          }}
+        />
+        <QuickTalkCta
+          busy={quickBusy}
+          disabled={matchJoinBlocked}
+          admissionStatusNotice={admissionStatusNotice}
+          onAdmissionRefresh={() => {
+            void reloadJoinWindow();
+          }}
+          onStart={() => {
+            if (!hasMinimumProfile(profile)) {
+              router.push("/onboarding");
+              return;
+            }
+            if (
+              !guardMatchJoinAdmission({
+                loadState: joinWindowLoadState,
+                joinWindowOpen,
+                ignoreAdmission: opsTestFlags.ignoreAdmission,
+              })
+            ) {
+              return;
+            }
+            const currentDeviceId = getDeviceId();
+            void trackFunnelEvent({
+              eventName: "quick_talk_cta_clicked",
+              deviceId: currentDeviceId,
+            });
+            void prepareImmediateCallJoin({
+              source: "quick_talk",
+              deviceId: currentDeviceId,
+              userMuted: false,
+            });
+            router.push(withDev("/quick-talk"));
           }}
         />
         <RandomTalkCta

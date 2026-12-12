@@ -9,6 +9,8 @@ export type CallJoinLatencySource =
   | "select_voice"
   | "room_start_call"
   | "next_class_hop"
+  | "quick_talk"
+  | "quick_talk_next"
   | "unknown";
 
 type StoredClick = {

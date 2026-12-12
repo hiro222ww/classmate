@@ -11,6 +11,7 @@ export type LiveCallHopCandidate = {
   membersLockedAt: string | null;
   status: string;
   entryMode: string | null;
+  memberDeviceIds?: string[];
 };
 
 function normalizeKey(value: string | null | undefined): string {

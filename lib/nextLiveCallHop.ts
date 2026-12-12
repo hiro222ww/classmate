@@ -9,7 +9,7 @@ import {
   type LiveCallHopCandidate,
 } from "@/lib/liveCallHop";
 
-type SourceSnapshot = {
+export type LiveCallMembershipSnapshot = {
   sessionId: string;
   classId: string;
   displayName: string;
@@ -17,12 +17,14 @@ type SourceSnapshot = {
   topicKey: string | null;
 };
 
+type SourceSnapshot = LiveCallMembershipSnapshot;
+
 function tail(value: string) {
   const id = String(value ?? "").trim();
   return id ? id.slice(-6) : "-";
 }
 
-async function loadSource(
+export async function loadLiveCallMembershipSnapshot(
   sessionId: string,
   classId: string,
   deviceId: string
@@ -50,20 +52,27 @@ async function loadSource(
   };
 }
 
-async function loadLiveCandidates(
-  fromSessionId: string,
-  fromClassId: string,
-  preferredWorldKey: string | null,
-  preferredTopicKey: string | null
-): Promise<LiveCallHopCandidate[]> {
+export async function loadLiveCallCandidatesForHop(params: {
+  fromSessionId?: string | null;
+  fromClassId?: string | null;
+  preferredWorldKey?: string | null;
+  preferredTopicKey?: string | null;
+}): Promise<LiveCallHopCandidate[]> {
+  const fromSessionId = String(params.fromSessionId ?? "").trim();
+  const fromClassId = String(params.fromClassId ?? "").trim();
+  const preferredWorldKey = params.preferredWorldKey ?? null;
+  const preferredTopicKey = params.preferredTopicKey ?? null;
   const freshSince = new Date(Date.now() - PRESENCE_FRESH_MS_HOME).toISOString();
-  const { data: presenceRows, error: presenceError } = await supabaseAdmin
+  let presenceQuery = supabaseAdmin
     .from("class_presence")
     .select("class_id,device_id,session_id,screen,last_seen_at")
     .eq("screen", "call")
     .gte("last_seen_at", freshSince)
-    .neq("session_id", fromSessionId)
     .limit(80);
+  if (fromSessionId) {
+    presenceQuery = presenceQuery.neq("session_id", fromSessionId);
+  }
+  const { data: presenceRows, error: presenceError } = await presenceQuery;
 
   if (presenceError || !presenceRows?.length) return [];
 
@@ -109,15 +118,18 @@ async function loadLiveCandidates(
     ])
   );
 
-  const membersBySession = new Map<string, number>();
+  const membersBySession = new Map<string, string[]>();
   const { data: memberRows } = await supabaseAdmin
     .from("session_members")
     .select("session_id,device_id")
     .in("session_id", sessionIds);
   for (const row of memberRows ?? []) {
     const sessionId = String(row.session_id ?? "").trim();
-    if (!sessionId) continue;
-    membersBySession.set(sessionId, (membersBySession.get(sessionId) ?? 0) + 1);
+    const memberId = String(row.device_id ?? "").trim();
+    if (!sessionId || !memberId) continue;
+    const list = membersBySession.get(sessionId) ?? [];
+    if (!list.includes(memberId)) list.push(memberId);
+    membersBySession.set(sessionId, list);
   }
 
   const candidates: LiveCallHopCandidate[] = [];
@@ -132,7 +144,8 @@ async function loadLiveCandidates(
       worldKey: meta?.worldKey ?? null,
       topicKey: meta?.topicKey ?? null,
       capacity: Number(session.capacity ?? 5) || 5,
-      memberCount: membersBySession.get(sessionId) ?? 0,
+      memberCount: (membersBySession.get(sessionId) ?? []).length,
+      memberDeviceIds: membersBySession.get(sessionId) ?? [],
       inCallCount: bySession.get(sessionId)?.size ?? 0,
       membersLockedAt: session.members_locked_at
         ? String(session.members_locked_at)
@@ -151,7 +164,10 @@ async function loadLiveCandidates(
   });
 }
 
-async function leaveSource(source: SourceSnapshot, deviceId: string) {
+export async function leaveLiveCallMembership(
+  source: SourceSnapshot,
+  deviceId: string
+) {
   await supabaseAdmin
     .from("session_members")
     .delete()
@@ -215,7 +231,7 @@ async function restoreSource(source: SourceSnapshot, deviceId: string) {
   return true;
 }
 
-async function joinDestination(params: {
+export async function joinLiveCallDestination(params: {
   dest: LiveCallHopCandidate;
   deviceId: string;
   displayName: string;
@@ -274,20 +290,20 @@ export async function hopToNextLiveCall(params: {
     return { ok: false, error: "invalid_params" };
   }
 
-  const source = await loadSource(sessionId, classId, deviceId);
+  const source = await loadLiveCallMembershipSnapshot(sessionId, classId, deviceId);
   if (!source) return { ok: false, error: "not_session_member" };
 
-  const ranked = await loadLiveCandidates(
-    source.sessionId,
-    source.classId,
-    source.worldKey,
-    source.topicKey
-  );
+  const ranked = await loadLiveCallCandidatesForHop({
+    fromSessionId: source.sessionId,
+    fromClassId: source.classId,
+    preferredWorldKey: source.worldKey,
+    preferredTopicKey: source.topicKey,
+  });
   const dest = ranked[0];
   if (!dest) return { ok: false, error: "no_destination" };
 
-  await leaveSource(source, deviceId);
-  const joined = await joinDestination({
+  await leaveLiveCallMembership(source, deviceId);
+  const joined = await joinLiveCallDestination({
     dest,
     deviceId,
     displayName: source.displayName,
