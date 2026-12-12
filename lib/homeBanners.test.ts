@@ -13,11 +13,13 @@ const base: HomeBanner = {
 };
 
 describe("resolveActiveHomeBanners", () => {
-  it("returns the default sunset banner", () => {
+  it("returns the default group-talk banner without overlay copy", () => {
     const active = resolveActiveHomeBanners(DEFAULT_HOME_BANNERS);
     expect(active).toHaveLength(1);
-    expect(active[0]?.id).toBe("atmosphere-sunset-default");
-    expect(active[0]?.headline).toContain("景色");
+    expect(active[0]?.id).toBe("atmosphere-talk-moment");
+    expect(active[0]?.imageSrc).toContain("classmate-home-hero-talk");
+    expect(active[0]?.headline).toBeFalsy();
+    expect(active[0]?.imageAlt).toBe("誰かと話したい、その瞬間に。");
   });
 
   it("filters by schedule and sorts by sortOrder", () => {

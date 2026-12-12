@@ -137,7 +137,22 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
       await expect(page.getByText("同じ空気感の人と、いま話そう", { exact: true })).toHaveCount(0);
       const promoBanner = page.locator(".cm-home-promo-banner");
       await expect(promoBanner).toBeVisible();
-      await expect(promoBanner.getByText("人との出会いで景色が変わる", { exact: true })).toBeVisible();
+      await expect(promoBanner.getByText("人との出会いで景色が変わる", { exact: true })).toHaveCount(0);
+      await expect(promoBanner.locator(".cm-home-promo-banner-copy")).toHaveCount(0);
+      await expect(promoBanner.locator(".cm-home-promo-banner-img--active")).toHaveAttribute(
+        "src",
+        /classmate-home-hero-talk/
+      );
+      await expect(promoBanner.locator(".cm-home-promo-banner-img--active")).toHaveAttribute(
+        "alt",
+        "誰かと話したい、その瞬間に。"
+      );
+      const promoRatio = await promoBanner.locator(".cm-home-promo-banner-media").evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return box.height > 0 ? box.width / box.height : 0;
+      });
+      expect(promoRatio).toBeGreaterThan(2.7);
+      expect(promoRatio).toBeLessThan(3.3);
       await expect(promoBanner.locator(".cm-home-promo-banner-dots")).toHaveCount(0);
       await expect
         .poll(async () =>

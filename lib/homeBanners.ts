@@ -41,22 +41,22 @@ export type HomeBanner = {
   headlineColor?: string | null;
 };
 
-/** Current sunset hero — sole default until more assets ship. */
+/** Rooftop group talk — copy is baked into the artwork, so no overlay headline. */
 export const DEFAULT_HOME_BANNERS: HomeBanner[] = [
   {
-    id: "atmosphere-sunset-default",
-    imageSrc: "/brand/classmate-home-hero.jpg",
-    imageAlt: "",
-    headline: "人との出会いで景色が変わる",
+    id: "atmosphere-talk-moment",
+    imageSrc: "/brand/classmate-home-hero-talk.webp",
+    imageAlt: "誰かと話したい、その瞬間に。",
+    headline: null,
     subheadline: null,
     href: null,
     kind: "atmosphere",
     sortOrder: 10,
     startsAt: null,
     endsAt: null,
-    // Sky is bright; keep logo/actions dark and headline light over the grass.
+    // Bright sky: dark logo/profile chrome. Catchphrase lives in the image.
     overlayTone: "dark",
-    headlineColor: "#ffffff",
+    headlineColor: null,
   },
 ];
 

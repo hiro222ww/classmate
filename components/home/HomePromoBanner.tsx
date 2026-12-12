@@ -18,7 +18,7 @@ import {
 
 type HomePromoBannerProps = {
   className?: string;
-  /** Override catalog (tests / future CMS). Defaults to built-in sunset. */
+  /** Override catalog (tests / future CMS). Defaults to the home group-talk hero. */
   banners?: HomeBanner[];
   /** Auto-advance when 2+ banners (ms). 0 disables. */
   autoPlayMs?: number;
@@ -112,8 +112,8 @@ export function HomePromoBanner({
           key={banner.id}
           src={banner.imageSrc}
           alt={banner.imageAlt ?? ""}
-          width={1280}
-          height={720}
+          width={1024}
+          height={341}
           decoding="async"
           fetchPriority={i === 0 ? "high" : "low"}
           className={[
