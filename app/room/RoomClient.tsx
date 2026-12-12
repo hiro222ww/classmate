@@ -39,6 +39,10 @@ import {
 } from "@/lib/localHiddenClasses";
 import { isDevMode, getDevUserKey } from "@/lib/devMode";
 import { withDev } from "@/lib/withDev";
+import { buildMatchedCallPath } from "@/lib/enterMatchedCallClient";
+import { adoptMicCacheForSession } from "@/app/call/voice/useLocalMic";
+import { prepareImmediateCallJoin } from "@/lib/prepareCallJoin";
+import CallConnectingOverlay from "@/components/CallConnectingOverlay";
 import {
   HOME_MY_CLASS_SECTION_ID,
   isAppShellContext,
@@ -818,6 +822,7 @@ export default function RoomClient() {
   const lobbyJoinedTrackedKeyRef = useRef<string | null>(null);
 
   const [deviceId, setDeviceId] = useState(() => getDeviceId());
+  const [callConnecting, setCallConnecting] = useState(false);
   const [displayName, setDisplayName] = useState(() => {
     const id = getDeviceId();
     if (!id) return "";
@@ -4328,15 +4333,22 @@ const name = rawName === "You" ? "参加者" : rawName;
         meta: { source: "auto_call" },
       });
 
-      const callJoinedClass = openJoinedClass || classVisibleInMine;
-      const callHref = withDev(
-        `/call?sessionId=${encodeURIComponent(identity.sessionId)}&classId=${encodeURIComponent(
-          identity.classId
-        )}${callJoinedClass ? "&openJoinedClass=1" : ""}`
-      );
-      logNavigationIntent("room_auto_call", "RoomClient.auto_start");
-      logRouteChange(getCurrentPath(), callHref, "room_auto_call");
-      router.replace(callHref);
+      setCallConnecting(true);
+      void (async () => {
+        await prepareImmediateCallJoin({
+          source: "room_start_call",
+          deviceId: identity.deviceId,
+          sessionId: identity.sessionId,
+        });
+        adoptMicCacheForSession(identity.sessionId);
+        const callJoinedClass = openJoinedClass || classVisibleInMine;
+        const callHref =
+          buildMatchedCallPath(identity.classId, identity.sessionId) +
+          (callJoinedClass ? "&openJoinedClass=1" : "");
+        logNavigationIntent("room_auto_call", "RoomClient.auto_start");
+        logRouteChange(getCurrentPath(), callHref, "room_auto_call");
+        router.replace(callHref);
+      })();
     }, AUTO_CALL_STABLE_DELAY_MS);
 
     return () => {
@@ -4597,6 +4609,7 @@ const name = rawName === "You" ? "参加者" : rawName;
 
   return (
     <>
+      {callConnecting ? <CallConnectingOverlay label="接続中…" /> : null}
       {joinBanner ? (
         <MemberJoinBanner
           displayName={joinBanner.displayName}
@@ -4716,24 +4729,28 @@ const name = rawName === "You" ? "参加者" : rawName;
               roomLog(`[room-call-start] blocked reason=${blockReason}`);
               return;
             }
-            void trackFunnelEvent({
-              eventName: "call_started",
-              deviceId,
-              sessionId,
-              classId,
-              meta: { source: "manual" },
-            });
-            writeSessionMembersSnapshot(sessionId, classId, members);
-            const callJoinedClass = openJoinedClass || classVisibleInMine;
-            router.push(
-              withDev(
-                `/call?sessionId=${encodeURIComponent(
-                  sessionId
-                )}&classId=${encodeURIComponent(classId)}${
-                  callJoinedClass ? "&openJoinedClass=1" : ""
-                }`
-              )
-            );
+            setCallConnecting(true);
+            void (async () => {
+              await prepareImmediateCallJoin({
+                source: "room_start_call",
+                deviceId,
+                sessionId,
+              });
+              adoptMicCacheForSession(sessionId);
+              void trackFunnelEvent({
+                eventName: "call_started",
+                deviceId,
+                sessionId,
+                classId,
+                meta: { source: "manual" },
+              });
+              writeSessionMembersSnapshot(sessionId, classId, members);
+              const callJoinedClass = openJoinedClass || classVisibleInMine;
+              router.push(
+                buildMatchedCallPath(classId, sessionId) +
+                  (callJoinedClass ? "&openJoinedClass=1" : "")
+              );
+            })();
           }}
           startDisabled={
             !sessionId ||

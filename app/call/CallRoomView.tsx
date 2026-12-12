@@ -51,10 +51,13 @@ export type CallRoomViewProps = {
   voiceLayer?: ReactNode;
   entryGateSlot?: ReactNode;
   boardSlot?: ReactNode;
+  youtubeSlot?: ReactNode;
   messagesSlot?: ReactNode;
   profileModalSlot?: ReactNode;
   /** Extra banners (e.g. demo scene messages) rendered after production banners. */
   bannerSlot?: ReactNode;
+  /** Full-screen connecting / moving status shown immediately after join or hop. */
+  connectionOverlay?: ReactNode;
   /** In-call class formation vote (provisional → official). */
   classVoteSlot?: ReactNode;
 
@@ -164,9 +167,11 @@ export default function CallRoomView({
   voiceLayer,
   entryGateSlot,
   boardSlot,
+  youtubeSlot,
   messagesSlot,
   profileModalSlot,
   bannerSlot,
+  connectionOverlay,
   classVoteSlot,
   presenceToasts,
   filled,
@@ -364,6 +369,7 @@ export default function CallRoomView({
       }
     >
       <CallPresenceToastStack toasts={presenceToasts} />
+      {connectionOverlay}
 
       {voiceLayer}
 

@@ -94,6 +94,9 @@ import {
   prepareMatchedCallEntry,
   resolveMatchJoinSessionIds,
 } from "@/lib/enterMatchedCallClient";
+import { adoptMicCacheForSession } from "@/app/call/voice/useLocalMic";
+import { prepareImmediateCallJoin } from "@/lib/prepareCallJoin";
+import CallConnectingOverlay from "@/components/CallConnectingOverlay";
 import { CLASS_LEAVE_CONFIRMED_SOURCE } from "@/lib/classLeaveSource";
 import {
   clearLocallyHiddenClass,
@@ -511,6 +514,9 @@ export default function HomeClient() {
     useState(false);
   const [error, setError] = useState("");
   const [quickBusy, setQuickBusy] = useState(false);
+  const [quickBusyMode, setQuickBusyMode] = useState<"voice" | "chat" | null>(
+    null
+  );
   const [experienceBusy, setExperienceBusy] = useState(false);
   const [experiencePhase, setExperiencePhase] =
     useState<ExperiencePhase>("hidden");
@@ -2685,6 +2691,7 @@ console.log("[home] resolved ids", { classId, sessionId, json });
       }
 
       setQuickBusy(true);
+      setQuickBusyMode(entryMode);
 
       const currentDeviceId = String(getDeviceId() ?? "").trim();
       if (!currentDeviceId) {
@@ -2708,6 +2715,14 @@ console.log("[home] resolved ids", { classId, sessionId, json });
       console.log(
         `[match-join] click device=${currentDeviceId.slice(-6)} topic=free prefs=default`
       );
+
+      const prepPromise =
+        entryMode === "voice"
+          ? prepareImmediateCallJoin({
+              source: "home_voice",
+              deviceId: currentDeviceId,
+            })
+          : Promise.resolve(null);
 
       const res = await fetch("/api/class/match-join-v2", {
         method: "POST",
@@ -2795,6 +2810,8 @@ console.log("[home] resolved ids", { classId, sessionId, json });
         alert(entry.error);
         return;
       }
+      await prepPromise;
+      adoptMicCacheForSession(sessionId);
       void trackFunnelEvent({
         eventName: "call_started",
         deviceId: currentDeviceId,
@@ -2808,6 +2825,7 @@ console.log("[home] resolved ids", { classId, sessionId, json });
       alert(e?.message || "quick_join_failed");
     } finally {
       setQuickBusy(false);
+      setQuickBusyMode(null);
     }
   }
 
@@ -3101,6 +3119,10 @@ console.log("[home] resolved ids", { classId, sessionId, json });
 
       <HomeThemeGrid className="cm-stagger-3" />
 
+      {quickBusyMode === "voice" ? (
+        <CallConnectingOverlay label="接続中…" />
+      ) : null}
+
       <div className="cm-stagger-5 cm-home-talk-hero">
         <ExperienceSessionCard
           phase={experiencePhase}
@@ -3117,7 +3139,7 @@ console.log("[home] resolved ids", { classId, sessionId, json });
         />
         <RandomTalkCta
           voiceBusy={quickBusy}
-          chatBusy={quickBusy}
+          chatBusy={quickBusy && quickBusyMode === "chat"}
           matchJoinDisabled={matchJoinBlocked}
           admissionStatusNotice={admissionStatusNotice}
           onAdmissionRefresh={() => {

@@ -2,11 +2,19 @@ import { markAutoCallOnce } from "@/lib/autoCallOnce";
 import { withDev } from "@/lib/withDev";
 
 /** Immediate call entry after match-join (solo allowed). Shared by home CTA and theme select. */
-export function buildMatchedCallPath(classId: string, sessionId: string): string {
+export function buildMatchedCallPath(
+  classId: string,
+  sessionId: string,
+  opts?: { connecting?: boolean; moving?: boolean }
+): string {
   const cid = String(classId ?? "").trim();
   const sid = String(sessionId ?? "").trim();
+  const connecting = opts?.connecting !== false;
+  const moving = opts?.moving === true;
   return withDev(
-    `/call?sessionId=${encodeURIComponent(sid)}&classId=${encodeURIComponent(cid)}`
+    `/call?sessionId=${encodeURIComponent(sid)}&classId=${encodeURIComponent(cid)}` +
+      (connecting ? "&connecting=1" : "") +
+      (moving ? "&moving=1" : "")
   );
 }
 

@@ -123,4 +123,58 @@ describe("useLocalMic session_mount live mic handoff", () => {
     expect(stop).toHaveBeenCalled();
     expect(isCallMicSessionActive(sessionId)).toBe(false);
   });
+
+  it("adopts a live mic cache onto the next session without stopping", async () => {
+    const stop = vi.fn();
+    const track = {
+      id: "track-adopt",
+      kind: "audio",
+      label: "mock-mic",
+      readyState: "live",
+      enabled: true,
+      muted: false,
+      getSettings: () => ({ deviceId: "mic-1" }),
+      stop,
+    } as unknown as MediaStreamTrack;
+    const stream = {
+      id: "stream-adopt",
+      getAudioTracks: () => [track],
+      getTracks: () => [track],
+    } as unknown as MediaStream;
+
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: {
+        mediaDevices: {
+          getUserMedia: vi.fn(async () => stream),
+          enumerateDevices: async () => [],
+        },
+        permissions: {
+          query: async () => ({ state: "granted" }),
+        },
+        userAgent: "vitest",
+      },
+    });
+
+    const {
+      requestCallMicrophone,
+      adoptMicCacheForSession,
+      isCallMicSessionActive,
+      releaseSessionMic,
+    } = await import("@/app/call/voice/useLocalMic");
+
+    releaseSessionMic("test_reset");
+    const first = await requestCallMicrophone({
+      sessionId: "session-from",
+      deviceId: "device-1",
+      userMuted: true,
+      reason: "prejoin_granted",
+    });
+    expect(first.ok).toBe(true);
+    expect(adoptMicCacheForSession("session-to")).toBe(true);
+    expect(isCallMicSessionActive("session-to")).toBe(true);
+    expect(isCallMicSessionActive("session-from")).toBe(false);
+    expect(stop).not.toHaveBeenCalled();
+    releaseSessionMic("test_cleanup", "session-to");
+  });
 });

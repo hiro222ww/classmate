@@ -17,11 +17,22 @@ import SharedCanvasBoard from "./SharedCanvasBoard";
 import CallRoomView from "./CallRoomView";
 import CallVoiceLayer from "./CallVoiceLayer";
 import {
+  adoptMicCacheForSession,
   isCallMicSessionActive,
+  isMicAcquireInFlight,
   releaseSessionMic,
   requestCallMicrophone,
   resetMicSessionForRejoin,
 } from "./voice/useLocalMic";
+import CallConnectingOverlay from "@/components/CallConnectingOverlay";
+import {
+  consumeCallJoinButtonClicked,
+  logCallJoinLatencySummary,
+  markCallJoinButtonClicked,
+  markCallJoinLatency,
+} from "@/lib/callJoinLatency";
+import { shouldOfferNextLiveCall } from "@/lib/liveCallHop";
+import { buildMatchedCallPath } from "@/lib/enterMatchedCallClient";
 import { MicEntryGate } from "@/components/MicEntryGate";
 import { InAppBrowserNotice } from "@/components/InAppBrowserNotice";
 import { detectInAppBrowser } from "@/lib/inAppBrowser";
@@ -145,7 +156,7 @@ import {
   markVoicePerf,
   resetVoicePerfSession,
 } from "@/lib/voicePerf";
-import { resetSessionVoiceCache } from "@/lib/sessionVoiceCache";
+import { prefetchTurnIceServers, resetSessionVoiceCache } from "@/lib/sessionVoiceCache";
 import {
   applyCallMemberInCallHysteresis,
   shouldStartCallMemberInCallHysteresis,
@@ -264,7 +275,8 @@ type PeerState = "idle" | "connecting" | "connected" | "failed";
 type VoiceEntryMode = "checking" | "gate" | "mic" | "listen_only";
 
 const CALL_MEMBERS_POLL_MS = 15_000;
-const CALL_REALTIME_FETCH_DEBOUNCE_MS = 2000;
+const CALL_ALONE_AFTER_REMOTE_POLL_MS = 2_000;
+const CALL_REALTIME_FETCH_DEBOUNCE_MS = 400;
 const CALL_NOW_MS_TICK_MS = 2000;
 const MIC_LEVEL_COMMIT_MIN_DELTA = 0.02;
 const MIC_LEVEL_COMMIT_MIN_INTERVAL_MS = 250;
@@ -458,12 +470,25 @@ export default function CallClient() {
     setShowCallStuckReconnect(false);
     setVoiceJoinFatalError(false);
     setRemoteAudioHealth({});
-    setVoiceEntryMode("checking");
-    setGateBusy(false);
-    setGateError(null);
-    setMicReady(false);
-    setMicPermissionDenied(false);
-    resetMicSessionForRejoin("rejoin");
+    consumeCallJoinButtonClicked();
+    markCallJoinLatency("call_screen_mounted");
+    prefetchTurnIceServers();
+    const reusedMic =
+      adoptMicCacheForSession(sessionId) && isCallMicSessionActive(sessionId);
+    if (reusedMic || isMicAcquireInFlight()) {
+      setVoiceEntryMode("mic");
+      setGateBusy(false);
+      setGateError(null);
+      setMicReady(reusedMic);
+      setMicPermissionDenied(false);
+    } else {
+      setVoiceEntryMode("checking");
+      setGateBusy(false);
+      setGateError(null);
+      setMicReady(false);
+      setMicPermissionDenied(false);
+      resetMicSessionForRejoin("rejoin");
+    }
     memberEmptyStreakRef.current = 0;
     memberDropStreakRef.current = 0;
 
@@ -567,6 +592,22 @@ export default function CallClient() {
   const [joinOpenUntil, setJoinOpenUntil] = useState<string | null>(null);
   const [membersLockedAt, setMembersLockedAt] = useState<string | null>(null);
   const [lobbyExtendedOnce, setLobbyExtendedOnce] = useState(false);
+  const [everHadRemoteInCall, setEverHadRemoteInCall] = useState(false);
+  const [hopBusy, setHopBusy] = useState(false);
+  const [hopError, setHopError] = useState<string | null>(null);
+  const connectingParam = searchParams.get("connecting") === "1";
+  const movingParam = searchParams.get("moving") === "1";
+  const [joinOverlay, setJoinOverlay] = useState(
+    () => connectingParam || movingParam
+  );
+  const [joinOverlayLabel, setJoinOverlayLabel] = useState(
+    movingParam ? "移動中…" : "接続中…"
+  );
+  const joinConfirmedRef = useRef(false);
+  const remoteAudioMarkedRef = useRef(false);
+  const hopSessionResetRef = useRef(sessionId);
+  const movingParamRef = useRef(movingParam);
+  movingParamRef.current = movingParam;
   const [fetchErrorCount, setFetchErrorCount] = useState(0);
   const [nowMs, setNowMs] = useState(0);
   const [classVoteCount, setClassVoteCount] = useState(0);
@@ -584,6 +625,47 @@ export default function CallClient() {
   const pendingFetchReasonRef = useRef<string | null>(null);
   const lastSpeakerIdRef = useRef<string | null>(null);
   const everConnectedPeersRef = useRef<Set<string>>(new Set());
+
+  useLayoutEffect(() => {
+    const prev = hopSessionResetRef.current;
+    hopSessionResetRef.current = sessionId;
+    if (!sessionId || !prev || prev === sessionId) return;
+    setMembers(
+      deviceId
+        ? [
+            {
+              device_id: deviceId,
+              display_name: "参加者",
+              photo_path: null,
+              is_in_call: true,
+            },
+          ]
+        : []
+    );
+    setPeerStates({});
+    setPeerDiagnostics({});
+    setRemoteAudioHealth({});
+    everConnectedPeersRef.current.clear();
+    setEverHadRemoteInCall(false);
+    setHopError(null);
+    joinConfirmedRef.current = false;
+    remoteAudioMarkedRef.current = false;
+  }, [deviceId, sessionId]);
+
+  useEffect(() => {
+    if (connectingParam || movingParam) {
+      setJoinOverlay(true);
+      setJoinOverlayLabel(movingParam || hopBusy ? "移動中…" : "接続中…");
+    }
+  }, [connectingParam, hopBusy, movingParam, sessionId]);
+
+  useEffect(() => {
+    if (!joinOverlay || hopBusy) return;
+    const timer = window.setTimeout(() => {
+      setJoinOverlay(false);
+    }, 12_000);
+    return () => window.clearTimeout(timer);
+  }, [hopBusy, joinOverlay, sessionId]);
   const prevCallStatusRef = useRef<Record<string, string>>({});
   const prevCallStatusPeerLogRef = useRef<Record<string, string>>({});
   const peerLabelHysteresisRef = useRef<Record<string, PeerLabelHysteresisState>>({});
@@ -1025,6 +1107,60 @@ export default function CallClient() {
       setClassVoteBusy(false);
     }
   }, [sessionId, deviceId, classId, classVoteBusy, classVoteSelfVoted]);
+
+  const hopToNextLiveCall = useCallback(async () => {
+    if (hopBusy || !sessionId || !classId || !deviceId) return;
+    setHopBusy(true);
+    setHopError(null);
+    setJoinOverlay(true);
+    setJoinOverlayLabel("移動中…");
+    const micPermission = (await queryMicrophonePermissionState()) as
+      | "granted"
+      | "prompt"
+      | "denied"
+      | "unknown";
+    markCallJoinButtonClicked({
+      source: "next_class_hop",
+      micPermission,
+    });
+    prefetchTurnIceServers();
+    try {
+      const res = await fetch("/api/class/next-call", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sessionId, classId, deviceId }),
+        cache: "no-store",
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        setHopError(
+          String(json?.message ?? "").trim() ||
+            "今すぐ入れる通話が見つかりませんでした。このクラスで待てます。"
+        );
+        setJoinOverlay(false);
+        return;
+      }
+      const nextClassId = String(json.classId ?? "").trim();
+      const nextSessionId = String(json.sessionId ?? "").trim();
+      if (!nextClassId || !nextSessionId) {
+        setHopError("移動先の通話を確認できませんでした。このクラスに残ります。");
+        setJoinOverlay(false);
+        return;
+      }
+      adoptMicCacheForSession(nextSessionId);
+      const destHref = buildMatchedCallPath(nextClassId, nextSessionId, {
+        connecting: true,
+        moving: true,
+      });
+      logNavigationIntent("next_class_hop", "CallClient.next_class_hop");
+      router.replace(destHref);
+    } catch {
+      setHopError("移動できませんでした。このクラスに残ります。");
+      setJoinOverlay(false);
+    } finally {
+      setHopBusy(false);
+    }
+  }, [classId, deviceId, hopBusy, router, sessionId]);
 
   const membersDisplayedRef = useRef(false);
 
@@ -1695,6 +1831,26 @@ export default function CallClient() {
 
         writeSessionMembersSnapshot(sessionId, classId, nextMembers);
 
+        if (!joinConfirmedRef.current) {
+          const selfRow = nextMembers.find(
+            (member) => String(member.device_id ?? "").trim() === deviceId
+          );
+          if (selfRow) {
+            joinConfirmedRef.current = true;
+            markCallJoinLatency("join_confirmed");
+            markVoicePerf("join_confirmed");
+            const othersInCall = nextMembers.some(
+              (member) =>
+                String(member.device_id ?? "").trim() !== deviceId &&
+                member.is_in_call === true
+            );
+            if (!othersInCall && !movingParamRef.current) {
+              setJoinOverlay(false);
+              logCallJoinLatencySummary("solo_join");
+            }
+          }
+        }
+
         if (Number.isFinite(Number(json.session?.capacity))) {
           setCapacity(Number(json.session?.capacity));
         }
@@ -2051,10 +2207,23 @@ export default function CallClient() {
   useEffect(() => {
     if (!sessionId) return;
 
+    const inCallOthers = members.filter(
+      (member) =>
+        String(member.device_id ?? "").trim() !== deviceId &&
+        member.is_in_call === true
+    ).length;
     const pollMs =
-      members.length >= 2 ? CALL_MEMBERS_ACTIVE_POLL_MS : CALL_MEMBERS_POLL_MS;
+      everHadRemoteInCall && inCallOthers === 0
+        ? CALL_ALONE_AFTER_REMOTE_POLL_MS
+        : members.length >= 2
+          ? CALL_MEMBERS_ACTIVE_POLL_MS
+          : CALL_MEMBERS_POLL_MS;
     const pollReason =
-      members.length >= 2 ? "poll_active_call" : "poll_member_shortage";
+      everHadRemoteInCall && inCallOthers === 0
+        ? "poll_alone_after_remote"
+        : members.length >= 2
+          ? "poll_active_call"
+          : "poll_member_shortage";
 
     const timer = window.setInterval(() => {
       if (typeof document !== "undefined" && document.hidden) return;
@@ -2062,7 +2231,7 @@ export default function CallClient() {
     }, pollMs);
 
     return () => window.clearInterval(timer);
-  }, [sessionId, fetchMembers, members.length]);
+  }, [deviceId, everHadRemoteInCall, fetchMembers, members, sessionId]);
 
   useEffect(() => {
     const memberIds = new Set(members.map((m) => m.device_id));
@@ -2215,6 +2384,18 @@ export default function CallClient() {
           [remoteId]: normalizedHealth,
         };
       });
+      if (
+        !remoteAudioMarkedRef.current &&
+        (normalizedHealth.audioActuallyPlaying === true ||
+          normalizedHealth.audioConfirmedStrict === true ||
+          normalizedHealth.playbackActive === true)
+      ) {
+        remoteAudioMarkedRef.current = true;
+        markCallJoinLatency("remote_audio_started");
+        markVoicePerf("remote_audio_started", { remoteId });
+        logCallJoinLatencySummary("remote_audio");
+        setJoinOverlay(false);
+      }
     },
     []
   );
@@ -2898,6 +3079,32 @@ export default function CallClient() {
       .map((m) => String(m.device_id ?? "").trim())
       .filter((id) => id && id !== viewerId);
   }, [visibleMembers, deviceId]);
+
+  const inCallOtherCount = useMemo(() => {
+    return visibleMembers.filter((member) => {
+      const id = String(member.device_id ?? "").trim();
+      return id && id !== deviceId && member.is_in_call === true;
+    }).length;
+  }, [deviceId, visibleMembers]);
+
+  const selfInCall = useMemo(() => {
+    return members.some((member) => {
+      const id = String(member.device_id ?? "").trim();
+      return id === deviceId && member.is_in_call === true;
+    });
+  }, [deviceId, members]);
+
+  const showNextClassHop = shouldOfferNextLiveCall({
+    selfInCall,
+    inCallOtherCount,
+    everHadRemoteInCall,
+  });
+
+  useEffect(() => {
+    if (inCallOtherCount > 0 || everConnectedPeersRef.current.size > 0) {
+      setEverHadRemoteInCall(true);
+    }
+  }, [inCallOtherCount, peerStates]);
 
   useEffect(() => {
     const nameCache = memberNameCacheRef.current;
@@ -3641,6 +3848,73 @@ export default function CallClient() {
   // recruiting status via the hero chip and leave with the red 退出 control.
   const recruitmentBanner = null;
 
+  const nextClassBanner = showNextClassHop ? (
+    <div
+      className="cm-call-banner cm-call-next-class"
+      style={{
+        marginTop: 12,
+        padding: "12px 14px",
+        borderRadius: 12,
+        background: "#eff6ff",
+        color: "#1e3a8a",
+        border: "1px solid #bfdbfe",
+        fontSize: 13,
+        fontWeight: 800,
+        display: "grid",
+        gap: 8,
+      }}
+    >
+      <div>通話相手が退出しました。ほかのクラスへ移ることもできます。</div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+        <button
+          type="button"
+          disabled={hopBusy}
+          onClick={() => {
+            void hopToNextLiveCall();
+          }}
+          style={{
+            padding: "10px 14px",
+            borderRadius: 12,
+            border: "1px solid #1d4ed8",
+            background: hopBusy ? "#93c5fd" : "#2563eb",
+            color: "#fff",
+            fontWeight: 900,
+            fontSize: 13,
+            cursor: hopBusy ? "default" : "pointer",
+          }}
+        >
+          {hopBusy ? "移動中…" : "次のクラスへ"}
+        </button>
+      </div>
+      <div style={{ fontSize: 12, fontWeight: 700, opacity: 0.85 }}>
+        このクラスで待つこともできます。
+      </div>
+      {hopError ? (
+        <div style={{ fontSize: 12, fontWeight: 700, color: "#dc2626" }}>
+          {hopError}
+        </div>
+      ) : null}
+    </div>
+  ) : hopError ? (
+    <div
+      style={{
+        marginTop: 12,
+        fontSize: 12,
+        fontWeight: 700,
+        color: "#dc2626",
+      }}
+    >
+      {hopError}
+    </div>
+  ) : null;
+
+  const callBannerSlot = (
+    <>
+      {nextClassBanner}
+      {recruitmentBanner}
+    </>
+  );
+
   const classVoteSlot = showClassVotePanel ? (
     <div
       className={[
@@ -3891,7 +4165,14 @@ export default function CallClient() {
       }}
       fetchErrorCount={fetchErrorCount}
       showWaitingForOthers={false}
-      bannerSlot={recruitmentBanner}
+      connectionOverlay={
+        hopBusy || joinOverlay ? (
+          <CallConnectingOverlay
+            label={hopBusy || movingParam ? "移動中…" : joinOverlayLabel}
+          />
+        ) : null
+      }
+      bannerSlot={callBannerSlot}
       visibleMembers={visibleMembers}
       deviceId={deviceId}
       classId={classId}

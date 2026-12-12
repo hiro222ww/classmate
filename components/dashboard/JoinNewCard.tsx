@@ -118,7 +118,7 @@ export function JoinNewCard({
           onClick={onVoiceJoin}
           disabled={voiceDisabled}
         >
-          {voiceBusy ? "参加中…" : voiceLabel}
+          {voiceBusy ? "接続中…" : voiceLabel}
         </MatchEntryButton>
         <MatchEntryButton
           mode="chat"

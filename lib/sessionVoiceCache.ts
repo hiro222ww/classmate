@@ -32,8 +32,27 @@ export function resetSessionVoiceCache(sessionId: string) {
   if (next === activeSessionId) return;
   activeSessionId = next;
   voiceSettingsCache = null;
-  turnIceServersCache = null;
-  turnProviderCache = null;
+  // TURN credentials are not session-specific; keep them across class hops.
+}
+
+export function prefetchTurnIceServers() {
+  if (typeof window === "undefined") return;
+  if (turnIceServersCache && turnIceServersCache.length > 0) return;
+  void fetch("/api/turn", { method: "GET", cache: "no-store" })
+    .then(async (res) => {
+      if (!res.ok) return;
+      const data = await res.json().catch(() => null);
+      const iceServers = Array.isArray(data?.ice_servers)
+        ? data.ice_servers
+        : Array.isArray(data?.iceServers)
+          ? data.iceServers
+          : null;
+      if (!iceServers || iceServers.length === 0) return;
+      turnIceServersCache = iceServers;
+      turnProviderCache =
+        typeof data?.provider === "string" ? data.provider : "unknown";
+    })
+    .catch(() => {});
 }
 
 export function getCachedVoiceTransport(sessionId: string) {
@@ -62,13 +81,11 @@ export function setCachedVoiceTransport(
   };
 }
 
-export function getCachedTurnIceServers(sessionId: string) {
-  if (String(sessionId ?? "").trim() !== activeSessionId) return null;
+export function getCachedTurnIceServers(_sessionId?: string) {
   return turnIceServersCache;
 }
 
-export function getCachedTurnProvider(sessionId: string) {
-  if (String(sessionId ?? "").trim() !== activeSessionId) return null;
+export function getCachedTurnProvider(_sessionId?: string) {
   return turnProviderCache;
 }
 

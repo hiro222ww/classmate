@@ -175,6 +175,29 @@ export function isCallMicSessionActive(sessionId: string): boolean {
   return isAudioTrackUsable(activeMicCache.track);
 }
 
+export function isMicAcquireInFlight(): boolean {
+  return acquirePromise != null;
+}
+
+export const PENDING_CALL_MIC_SESSION = "__pending_call_join__";
+
+/** Retag a live mic track for a new session without stopping capture. */
+export function adoptMicCacheForSession(nextSessionId: string): boolean {
+  const next = String(nextSessionId ?? "").trim();
+  if (!next || !activeMicCache) return false;
+  if (!isAudioTrackUsable(activeMicCache.track)) {
+    releaseSessionMic("adopt_dead_track");
+    return false;
+  }
+  if (activeMicCache.sessionId !== next) {
+    debugConsoleLog(
+      `[local-mic] adopt-session from=${activeMicCache.sessionId} to=${next}`
+    );
+    activeMicCache = { ...activeMicCache, sessionId: next };
+  }
+  return true;
+}
+
 export async function requestCallMicrophone(params: {
   sessionId: string;
   deviceId: string;
@@ -603,6 +626,8 @@ async function ensureLocalMicStream(params: {
     "user_request",
     "auto_granted",
     "gate_request",
+    "prejoin_granted",
+    "prejoin_prompt",
   ]);
   if (
     isMicPermissionDeniedLatchActive() &&

@@ -31,6 +31,10 @@ describe("enterMatchedCallClient", () => {
     expect(buildMatchedCallPath("class-1", "sess-1")).toContain("/call?");
     expect(buildMatchedCallPath("class-1", "sess-1")).toContain("classId=class-1");
     expect(buildMatchedCallPath("class-1", "sess-1")).toContain("sessionId=sess-1");
+    expect(buildMatchedCallPath("class-1", "sess-1")).toContain("connecting=1");
+    expect(buildMatchedCallPath("class-1", "sess-1", { moving: true })).toContain(
+      "moving=1"
+    );
   });
 
   it("prepareMatchedCallEntry marks auto-call and returns call path", () => {

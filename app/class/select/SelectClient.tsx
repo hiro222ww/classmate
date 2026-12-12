@@ -8,6 +8,9 @@ import {
   prepareMatchedCallEntry,
   resolveMatchJoinSessionIds,
 } from "@/lib/enterMatchedCallClient";
+import { adoptMicCacheForSession } from "@/app/call/voice/useLocalMic";
+import { prepareImmediateCallJoin } from "@/lib/prepareCallJoin";
+import CallConnectingOverlay from "@/components/CallConnectingOverlay";
 import type { MatchEntryMode } from "@/lib/matchJoinEntryMode";
 import { getDeviceId } from "@/lib/device";
 import { pushRecentClass } from "@/lib/recentClasses";
@@ -285,6 +288,7 @@ export default function SelectClient() {
   const [ent, setEnt] = useState<Entitlements | null>(null);
   const { themeBillingEnabled, slotBillingEnabled } = useBillingCopy();
   const [busy, setBusy] = useState(false);
+  const [voiceConnecting, setVoiceConnecting] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const [joinLimitMessage, setJoinLimitMessage] = useState("");
@@ -902,7 +906,15 @@ export default function SelectClient() {
     }
 
     setBusy(true);
+    setVoiceConnecting(entryMode === "voice");
     setJoinLimitMessage("");
+    const prepPromise =
+      entryMode === "voice"
+        ? prepareImmediateCallJoin({
+            source: "select_voice",
+            deviceId,
+          })
+        : Promise.resolve(null);
 
     try {
       if (!hasBoardAccess(b)) {
@@ -1111,6 +1123,9 @@ export default function SelectClient() {
         return;
       }
 
+      await prepPromise;
+      adoptMicCacheForSession(sessionId);
+
       // prepareMatchedCallEntry already applies lib withDev (preserves ?dev=).
       pushRecentClass(
         {
@@ -1130,6 +1145,7 @@ export default function SelectClient() {
       );
     } finally {
       setBusy(false);
+      setVoiceConnecting(false);
     }
   }
 
@@ -1395,6 +1411,7 @@ export default function SelectClient() {
     >
       <style>{HOME_DASHBOARD_LAYOUT_CSS}</style>
 
+      {voiceConnecting ? <CallConnectingOverlay label="接続中…" /> : null}
       <HomeBrandVisual menuButton={menuButton} />
 
       <HomeMenuSheet
