@@ -496,6 +496,8 @@
 
 .cm-home-body .cm-home-talk-hero {
   margin-top: 8px;
+  display: grid;
+  gap: 16px;
 }
 
 .cm-home-talk-cta .cm-entry-button {

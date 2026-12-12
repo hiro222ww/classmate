@@ -66,6 +66,26 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
       await mockHomeData(page);
       await page.goto("/");
       await checkActions(page);
+      await expect(page.getByRole("heading", { name: "サクッと通話", exact: true })).toBeVisible();
+      await expect(page.getByText("知らない誰かと、今すぐ話そう。", { exact: true })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "ランダムクラス", exact: true })).toBeVisible();
+      await expect(
+        page.getByText("最大5人でクラスを作って話そう。", { exact: true })
+      ).toBeVisible();
+      await expect(page.getByRole("heading", { name: "ランダム通話", exact: true })).toHaveCount(0);
+      const talkGap = await page.evaluate(() => {
+        const quick = document.querySelector(".cm-quick-talk");
+        const random = document.querySelector(".cm-random-talk");
+        if (!quick || !random) return -1;
+        return Math.round(
+          random.getBoundingClientRect().top - quick.getBoundingClientRect().bottom
+        );
+      });
+      expect(talkGap).toBeGreaterThanOrEqual(14);
+      expect(talkGap).toBeLessThanOrEqual(20);
+      const peopleIcon = page.locator("#cm-home-random .cm-random-talk-glyph svg");
+      await expect(peopleIcon).toBeVisible();
+      await expect(peopleIcon.locator("circle")).toHaveCount(1);
       const brand = page.getByRole("link", { name: "Classmate — ホームへ戻る" });
       await expect(brand).toHaveAttribute("href", "/");
       // Header is overlaid on the photo hero (no separate white card).
