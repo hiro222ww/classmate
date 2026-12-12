@@ -122,7 +122,7 @@ export function buildTwoWeekCalendarPlans(startYmd: string): CalendarPostPlan[] 
       minuteJst: 30,
       post_type: "intro",
       body_text:
-        "Classmateのホームには「マイクラス」と「ランダム通話」があります。テーマのクラスに入るもよし、気軽に通話へ行くもよし。18歳以上向けです。",
+        "Classmateのホームには「マイクラス」と「ランダム通話」があります。テーマのクラスに入るもよし、気軽に通話へ行くもよし。満15歳以上向けです。",
       purpose: "機能の事実紹介（実装済み導線）",
       target_audience: "使い方を知りたい人",
       expected_action: "サイト訪問",
@@ -192,7 +192,7 @@ export function buildTwoWeekCalendarPlans(startYmd: string): CalendarPostPlan[] 
       minuteJst: 30,
       post_type: "intro",
       body_text:
-        "Classmateではクラスに友だちを招待するリンクも使えます。まずは少人数で話す場を、自分たちのペースで。対象は18歳以上です。",
+        "Classmateではクラスに友だちを招待するリンクも使えます。まずは少人数で話す場を、自分たちのペースで。対象は満15歳以上です。",
       purpose: "招待機能の事実紹介",
       target_audience: "友人と一緒に始めたい人",
       expected_action: "サイト確認",

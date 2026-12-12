@@ -15,7 +15,8 @@ export type UserProfileFields = {
 
 export const PROFILE_UNSET_LABEL = "未設定";
 
-export const DECLARED_AGE_MIN = 18;
+/** Minimum declared age for onboarding (aligned with SERVICE_MIN_AGE). */
+export const DECLARED_AGE_MIN = 15;
 export const DECLARED_AGE_MAX = 120;
 
 export function isValidProfileGender(
