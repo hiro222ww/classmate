@@ -22,9 +22,21 @@ import {
   isQuickTalkCancelledStatus,
   pickQuickTalkLiveCandidates,
 } from "@/lib/quickTalkPolicy";
+import {
+  isQuickTalkClassRow,
+  normalizeQuickTalkEntryMode,
+  quickTalkClassLabel,
+  quickTalkFunnelPrefix,
+  quickTalkPresenceScreen,
+  quickTalkTopicKey,
+  QUICK_TALK_CLASS_LABEL,
+  QUICK_TALK_QUEUE_FRESH_MS,
+  type QuickTalkEntryMode,
+} from "@/lib/quickTalkMode";
 
-export const QUICK_TALK_QUEUE_FRESH_MS = 45_000;
-export const QUICK_TALK_CLASS_NAME = "サクッと通話";
+export { QUICK_TALK_QUEUE_FRESH_MS };
+/** @deprecated Prefer quickTalkClassLabel(mode); kept for voice label compatibility. */
+export const QUICK_TALK_CLASS_NAME = QUICK_TALK_CLASS_LABEL;
 
 export type QuickTalkMatchKind = "existing" | "created";
 
@@ -166,30 +178,54 @@ async function ensureSingleInCallSession(deviceId: string, keepSessionId: string
   }
 }
 
-async function findActiveInCallSession(deviceId: string): Promise<{
+async function findActiveInCallSession(
+  deviceId: string,
+  entryMode?: QuickTalkEntryMode
+): Promise<{
   sessionId: string;
   classId: string;
 } | null> {
+  const mode = entryMode ? normalizeQuickTalkEntryMode(entryMode) : null;
   const { data: members } = await supabaseAdmin
     .from("session_members")
     .select("session_id")
     .eq("device_id", deviceId)
     .eq("is_in_call", true)
-    .limit(1);
-  const member = members?.[0];
-  const sessionId = String(member?.session_id ?? "").trim();
-  if (!sessionId) return null;
-  const { data: session } = await supabaseAdmin
-    .from("sessions")
-    .select("id,class_id,status")
-    .eq("id", sessionId)
-    .maybeSingle();
-  const classId = String(session?.class_id ?? "").trim();
-  const status = String(session?.status ?? "").trim().toLowerCase();
-  if (!classId || status === "closed" || status === "expired" || status === "cancelled") {
-    return null;
+    .limit(8);
+  for (const member of members ?? []) {
+    const sessionId = String(member?.session_id ?? "").trim();
+    if (!sessionId) continue;
+    const { data: session } = await supabaseAdmin
+      .from("sessions")
+      .select("id,class_id,status,entry_mode,topic")
+      .eq("id", sessionId)
+      .maybeSingle();
+    const classId = String(session?.class_id ?? "").trim();
+    const status = String(session?.status ?? "").trim().toLowerCase();
+    if (!classId || status === "closed" || status === "expired" || status === "cancelled") {
+      continue;
+    }
+    if (mode) {
+      const { data: classRow } = await supabaseAdmin
+        .from("classes")
+        .select("name,topic_key")
+        .eq("id", classId)
+        .maybeSingle();
+      if (
+        !isQuickTalkClassRow({
+          topicKey: classRow?.topic_key,
+          className: classRow?.name,
+          sessionTopic: session?.topic,
+          entryMode: session?.entry_mode,
+          mode,
+        })
+      ) {
+        continue;
+      }
+    }
+    return { sessionId, classId };
   }
-  return { sessionId, classId };
+  return null;
 }
 
 async function sessionStillJoinable(sessionId: string, classId: string) {
@@ -211,12 +247,15 @@ async function upsertWaiting(params: {
   excludeSessionId?: string | null;
   excludeClassId?: string | null;
   excludeDeviceIds: string[];
+  entryMode?: QuickTalkEntryMode;
 }) {
   if (await isDeviceCancelled(params.deviceId)) return;
+  const entryMode = normalizeQuickTalkEntryMode(params.entryMode ?? "voice");
   const nowIso = new Date().toISOString();
   const payload = {
     display_name: params.displayName,
     status: "waiting",
+    entry_mode: entryMode,
     exclude_session_id: params.excludeSessionId || null,
     exclude_class_id: params.excludeClassId || null,
     exclude_device_ids: params.excludeDeviceIds,
@@ -301,7 +340,11 @@ async function waiterStillClaimed(claimerDeviceId: string, waiterDeviceId: strin
   return String(row.claimed_by ?? "").trim() === claimerDeviceId;
 }
 
-export async function heartbeatQuickTalkQueue(deviceId: string): Promise<QuickTalkMatchResult> {
+export async function heartbeatQuickTalkQueue(
+  deviceId: string,
+  entryMode: QuickTalkEntryMode = "voice"
+): Promise<QuickTalkMatchResult> {
+  const mode = normalizeQuickTalkEntryMode(entryMode);
   const nowIso = new Date().toISOString();
   await supabaseAdmin
     .from("quick_talk_queue")
@@ -330,7 +373,7 @@ export async function heartbeatQuickTalkQueue(deviceId: string): Promise<QuickTa
   if (status === "waiting" || status === "claimed") {
     return { ok: true, status: "waiting" };
   }
-  const active = await findActiveInCallSession(deviceId);
+  const active = await findActiveInCallSession(deviceId, mode);
   if (active) {
     return {
       ok: true,
@@ -345,19 +388,22 @@ export async function heartbeatQuickTalkQueue(deviceId: string): Promise<QuickTa
 
 async function claimWaiter(
   claimerDeviceId: string,
-  excludeDeviceIds: string[]
+  excludeDeviceIds: string[],
+  entryMode: QuickTalkEntryMode = "voice"
 ): Promise<{
   deviceId: string;
   displayName: string;
   excludeDeviceIds: string[];
 } | null> {
+  const mode = normalizeQuickTalkEntryMode(entryMode);
   const { data, error } = await supabaseAdmin.rpc("quick_talk_claim_waiter", {
     p_claimer_device_id: claimerDeviceId,
     p_exclude_device_ids: excludeDeviceIds,
+    p_entry_mode: mode,
   });
   if (error) {
     console.warn("[quick-talk] claim rpc failed, falling back", error.message);
-    return claimWaiterFallback(claimerDeviceId, excludeDeviceIds);
+    return claimWaiterFallback(claimerDeviceId, excludeDeviceIds, mode);
   }
   const row = Array.isArray(data) ? data[0] : data;
   const deviceId = String(row?.device_id ?? "").trim();
@@ -371,13 +417,16 @@ async function claimWaiter(
 
 async function claimWaiterFallback(
   claimerDeviceId: string,
-  excludeDeviceIds: string[]
+  excludeDeviceIds: string[],
+  entryMode: QuickTalkEntryMode = "voice"
 ) {
+  const mode = normalizeQuickTalkEntryMode(entryMode);
   const freshSince = new Date(Date.now() - QUICK_TALK_QUEUE_FRESH_MS).toISOString();
   const { data: waiters } = await supabaseAdmin
     .from("quick_talk_queue")
     .select("device_id,display_name,exclude_device_ids,status,last_seen_at")
     .eq("status", "waiting")
+    .eq("entry_mode", mode)
     .neq("device_id", claimerDeviceId)
     .gte("last_seen_at", freshSince)
     .order("created_at", { ascending: true })
@@ -398,6 +447,7 @@ async function claimWaiterFallback(
       })
       .eq("device_id", deviceId)
       .eq("status", "waiting")
+      .eq("entry_mode", mode)
       .select("device_id,display_name,exclude_device_ids")
       .maybeSingle();
     if (!claimed?.device_id) continue;
@@ -427,7 +477,10 @@ async function addMemberToCall(params: {
   sessionId: string;
   deviceId: string;
   displayName: string;
+  entryMode?: QuickTalkEntryMode;
 }) {
+  const mode = normalizeQuickTalkEntryMode(params.entryMode ?? "voice");
+  const screen = quickTalkPresenceScreen(mode);
   const joined = await ensureClassSessionMembership({
     classId: params.classId,
     sessionId: params.sessionId,
@@ -445,8 +498,8 @@ async function addMemberToCall(params: {
     classId: params.classId,
     deviceId: params.deviceId,
     sessionId: params.sessionId,
-    screen: "call",
-    status: "calling",
+    screen,
+    status: screen === "room" ? "active" : "calling",
     source: "quickTalkMatch.join",
     reason: "quick_talk_join",
     explicitLeave: false,
@@ -457,7 +510,11 @@ async function addMemberToCall(params: {
 async function createPairedClass(params: {
   claimer: { deviceId: string; displayName: string };
   waiter: { deviceId: string; displayName: string };
+  entryMode?: QuickTalkEntryMode;
 }): Promise<{ classId: string; sessionId: string } | null> {
+  const mode = normalizeQuickTalkEntryMode(params.entryMode ?? "voice");
+  const label = quickTalkClassLabel(mode);
+  const topicKey = quickTalkTopicKey(mode);
   if (await isDeviceCancelled(params.claimer.deviceId)) return null;
   if (!(await waiterStillClaimed(params.claimer.deviceId, params.waiter.deviceId))) {
     return null;
@@ -466,10 +523,10 @@ async function createPairedClass(params: {
   const { data: classRow, error: classError } = await supabaseAdmin
     .from("classes")
     .insert({
-      name: `${QUICK_TALK_CLASS_NAME} ${suffix}`,
+      name: `${label} ${suffix}`,
       description: "",
       world_key: "default",
-      topic_key: null,
+      topic_key: topicKey,
       min_age: 0,
       is_sensitive: false,
       is_user_created: false,
@@ -485,10 +542,10 @@ async function createPairedClass(params: {
     .from("sessions")
     .insert({
       class_id: classId,
-      topic: QUICK_TALK_CLASS_NAME,
+      topic: label,
       status: "active",
       capacity: LIVE_CALL_MAX_CAPACITY,
-      entry_mode: "voice",
+      entry_mode: mode,
     })
     .select("id")
     .maybeSingle();
@@ -509,12 +566,14 @@ async function createPairedClass(params: {
     sessionId,
     deviceId: params.waiter.deviceId,
     displayName: params.waiter.displayName,
+    entryMode: mode,
   });
   const claimerOk = await addMemberToCall({
     classId,
     sessionId,
     deviceId: params.claimer.deviceId,
     displayName: params.claimer.displayName,
+    entryMode: mode,
   });
   if (!waiterOk || !claimerOk) {
     await leaveLiveCallMembership(
@@ -523,7 +582,7 @@ async function createPairedClass(params: {
         classId,
         displayName: params.claimer.displayName,
         worldKey: "default",
-        topicKey: null,
+        topicKey,
       },
       params.claimer.deviceId
     );
@@ -533,7 +592,7 @@ async function createPairedClass(params: {
         classId,
         displayName: params.waiter.displayName,
         worldKey: "default",
-        topicKey: null,
+        topicKey,
       },
       params.waiter.deviceId
     );
@@ -550,10 +609,17 @@ async function tryJoinLive(params: {
   excludeDeviceIds: string[];
   excludeSessionId?: string | null;
   excludeClassId?: string | null;
+  entryMode?: QuickTalkEntryMode;
 }): Promise<{ classId: string; sessionId: string } | null> {
+  const mode = normalizeQuickTalkEntryMode(params.entryMode ?? "voice");
+  const preferredTopicKey = quickTalkTopicKey(mode);
+  const presenceScreen = quickTalkPresenceScreen(mode);
   const ranked = await loadLiveCallCandidatesForHop({
     fromSessionId: params.excludeSessionId,
     fromClassId: params.excludeClassId,
+    preferredTopicKey,
+    entryMode: mode,
+    presenceScreen,
   });
   const strict = pickQuickTalkLiveCandidates({
     candidates: ranked,
@@ -563,6 +629,7 @@ async function tryJoinLive(params: {
     excludeSessionId: params.excludeSessionId,
     excludeClassId: params.excludeClassId,
     relaxPartnerExcludes: false,
+    mode,
   });
   const relaxed =
     strict.length > 0
@@ -575,6 +642,7 @@ async function tryJoinLive(params: {
           excludeSessionId: params.excludeSessionId,
           excludeClassId: params.excludeClassId,
           relaxPartnerExcludes: true,
+          mode,
         });
 
   for (const dest of relaxed.slice(0, 6)) {
@@ -582,6 +650,8 @@ async function tryJoinLive(params: {
       dest,
       deviceId: params.deviceId,
       displayName: params.displayName,
+      presenceScreen,
+      presenceStatus: presenceScreen === "room" ? "active" : "calling",
     });
     if (joined) {
       return { classId: dest.classId, sessionId: dest.sessionId };
@@ -595,9 +665,11 @@ async function tryPairWaiter(params: {
   displayName: string;
   blockedDeviceIds: string[];
   excludeDeviceIds: string[];
+  entryMode?: QuickTalkEntryMode;
 }): Promise<{ classId: string; sessionId: string } | null> {
+  const mode = normalizeQuickTalkEntryMode(params.entryMode ?? "voice");
   const exclude = uniqueIds([...params.blockedDeviceIds, ...params.excludeDeviceIds]);
-  const waiter = await claimWaiter(params.deviceId, exclude);
+  const waiter = await claimWaiter(params.deviceId, exclude, mode);
   if (!waiter) return null;
   if (params.blockedDeviceIds.includes(waiter.deviceId)) {
     await releaseClaimedWaiter(waiter.deviceId);
@@ -614,6 +686,7 @@ async function tryPairWaiter(params: {
   const created = await createPairedClass({
     claimer: { deviceId: params.deviceId, displayName: params.displayName },
     waiter: { deviceId: waiter.deviceId, displayName: waiter.displayName },
+    entryMode: mode,
   });
   if (!created) {
     await releaseClaimedWaiter(waiter.deviceId);
@@ -634,11 +707,14 @@ export async function matchQuickTalk(params: {
   excludeClassId?: string | null;
   excludeDeviceIds?: string[];
   reason?: "first" | "next" | "auto_alone";
+  entryMode?: QuickTalkEntryMode;
 }): Promise<QuickTalkMatchResult> {
   const deviceId = String(params.deviceId ?? "").trim();
   if (!deviceId || !isJoinAllowedDeviceId(deviceId)) {
     return { ok: false, error: "invalid_params", statusCode: 400 };
   }
+  const mode = normalizeQuickTalkEntryMode(params.entryMode ?? "voice");
+  const funnelPrefix = quickTalkFunnelPrefix(mode);
 
   const actorResult = await resolveApiActor({ req: params.req, deviceId });
   const userId = actorResult.ok ? actorResult.actor.userId : "";
@@ -703,7 +779,7 @@ export async function matchQuickTalk(params: {
     }
   }
 
-  const active = await findActiveInCallSession(deviceId);
+  const active = await findActiveInCallSession(deviceId, mode);
   if (active && active.sessionId !== excludeSessionId) {
     return {
       ok: true,
@@ -732,82 +808,111 @@ export async function matchQuickTalk(params: {
     };
   }
 
-  const joinedLive = await tryJoinLive({
+  const joinArgs = {
     deviceId,
     displayName,
     blockedDeviceIds,
     excludeDeviceIds,
     excludeSessionId,
     excludeClassId,
-  });
-  if (joinedLive) {
-    await markMatched({
-      deviceIds: [deviceId],
-      sessionId: joinedLive.sessionId,
-      classId: joinedLive.classId,
-    });
-    await recordQuickTalkFunnel({
-      eventName: "quick_talk_match_joined_existing",
-      deviceId,
-      userId,
-      sessionId: joinedLive.sessionId,
-      classId: joinedLive.classId,
-      meta: { reason: params.reason ?? "first" },
-    });
-    console.log(
-      `[quick-talk] joined-existing session=${tail(joinedLive.sessionId)} device=${deviceId.slice(-4)}`
-    );
-    if (
-      await abandonJoinIfCancelled({
-        deviceId,
-        sessionId: joinedLive.sessionId,
-        classId: joinedLive.classId,
-      })
-    ) {
-      return { ok: true, status: "cancelled" };
-    }
-    await ensureSingleInCallSession(deviceId, joinedLive.sessionId);
-    return {
-      ok: true,
-      status: "joined",
-      ...joinedLive,
-      matchKind: "existing",
-    };
-  }
-
-  const paired = await tryPairWaiter({
+    entryMode: mode,
+  };
+  const pairArgs = {
     deviceId,
     displayName,
     blockedDeviceIds,
     excludeDeviceIds,
-  });
-  if (paired) {
+    entryMode: mode,
+  };
+
+  // voice: join live then pair; chat: pair first, then join live, then wait
+  const firstAttempt =
+    mode === "chat"
+      ? await tryPairWaiter(pairArgs)
+      : await tryJoinLive(joinArgs);
+  if (firstAttempt) {
+    const matchKind: QuickTalkMatchKind = mode === "chat" ? "created" : "existing";
+    if (matchKind === "existing") {
+      await markMatched({
+        deviceIds: [deviceId],
+        sessionId: firstAttempt.sessionId,
+        classId: firstAttempt.classId,
+      });
+    }
     await recordQuickTalkFunnel({
-      eventName: "quick_talk_match_created",
+      eventName:
+        matchKind === "existing"
+          ? `${funnelPrefix}_match_joined_existing`
+          : `${funnelPrefix}_match_created`,
       deviceId,
       userId,
-      sessionId: paired.sessionId,
-      classId: paired.classId,
-      meta: { reason: params.reason ?? "first" },
+      sessionId: firstAttempt.sessionId,
+      classId: firstAttempt.classId,
+      meta: { reason: params.reason ?? "first", entryMode: mode },
     });
     console.log(
-      `[quick-talk] created session=${tail(paired.sessionId)} device=${deviceId.slice(-4)}`
+      `[quick-talk] ${matchKind === "existing" ? "joined-existing" : "created"} session=${tail(firstAttempt.sessionId)} device=${deviceId.slice(-4)} mode=${mode}`
     );
     if (
       await abandonJoinIfCancelled({
         deviceId,
-        sessionId: paired.sessionId,
-        classId: paired.classId,
+        sessionId: firstAttempt.sessionId,
+        classId: firstAttempt.classId,
       })
     ) {
       return { ok: true, status: "cancelled" };
     }
-    await ensureSingleInCallSession(deviceId, paired.sessionId);
+    await ensureSingleInCallSession(deviceId, firstAttempt.sessionId);
     return {
       ok: true,
       status: "joined",
-      ...paired,
-      matchKind: "created",
+      ...firstAttempt,
+      matchKind,
+    };
+  }
+
+  const secondAttempt =
+    mode === "chat"
+      ? await tryJoinLive(joinArgs)
+      : await tryPairWaiter(pairArgs);
+  if (secondAttempt) {
+    const matchKind: QuickTalkMatchKind = mode === "chat" ? "existing" : "created";
+    if (matchKind === "existing") {
+      await markMatched({
+        deviceIds: [deviceId],
+        sessionId: secondAttempt.sessionId,
+        classId: secondAttempt.classId,
+      });
+    }
+    await recordQuickTalkFunnel({
+      eventName:
+        matchKind === "existing"
+          ? `${funnelPrefix}_match_joined_existing`
+          : `${funnelPrefix}_match_created`,
+      deviceId,
+      userId,
+      sessionId: secondAttempt.sessionId,
+      classId: secondAttempt.classId,
+      meta: { reason: params.reason ?? "first", entryMode: mode },
+    });
+    console.log(
+      `[quick-talk] ${matchKind === "existing" ? "joined-existing" : "created"} session=${tail(secondAttempt.sessionId)} device=${deviceId.slice(-4)} mode=${mode}`
+    );
+    if (
+      await abandonJoinIfCancelled({
+        deviceId,
+        sessionId: secondAttempt.sessionId,
+        classId: secondAttempt.classId,
+      })
+    ) {
+      return { ok: true, status: "cancelled" };
+    }
+    await ensureSingleInCallSession(deviceId, secondAttempt.sessionId);
+    return {
+      ok: true,
+      status: "joined",
+      ...secondAttempt,
+      matchKind,
     };
   }
 
@@ -817,22 +922,18 @@ export async function matchQuickTalk(params: {
     excludeSessionId,
     excludeClassId,
     excludeDeviceIds,
+    entryMode: mode,
   });
 
-  const pairedAfterWait = await tryPairWaiter({
-    deviceId,
-    displayName,
-    blockedDeviceIds,
-    excludeDeviceIds,
-  });
+  const pairedAfterWait = await tryPairWaiter(pairArgs);
   if (pairedAfterWait) {
     await recordQuickTalkFunnel({
-      eventName: "quick_talk_match_created",
+      eventName: `${funnelPrefix}_match_created`,
       deviceId,
       userId,
       sessionId: pairedAfterWait.sessionId,
       classId: pairedAfterWait.classId,
-      meta: { reason: params.reason ?? "first", race: "after_enqueue" },
+      meta: { reason: params.reason ?? "first", race: "after_enqueue", entryMode: mode },
     });
     if (
       await abandonJoinIfCancelled({
@@ -857,10 +958,10 @@ export async function matchQuickTalk(params: {
   }
 
   await recordQuickTalkFunnel({
-    eventName: "quick_talk_match_waiting",
+    eventName: `${funnelPrefix}_match_waiting`,
     deviceId,
     userId,
-    meta: { reason: params.reason ?? "first" },
+    meta: { reason: params.reason ?? "first", entryMode: mode },
   });
   return { ok: true, status: "waiting" };
 }
@@ -871,10 +972,12 @@ export async function nextQuickTalk(params: {
   sessionId: string;
   classId: string;
   reason?: "next" | "auto_alone";
+  entryMode?: QuickTalkEntryMode;
 }): Promise<QuickTalkMatchResult> {
   const deviceId = String(params.deviceId ?? "").trim();
   const sessionId = String(params.sessionId ?? "").trim();
   const classId = String(params.classId ?? "").trim();
+  const mode = normalizeQuickTalkEntryMode(params.entryMode ?? "voice");
   if (!deviceId || !sessionId || !classId || !isJoinAllowedDeviceId(deviceId)) {
     return { ok: false, error: "invalid_params", statusCode: 400 };
   }
@@ -905,12 +1008,16 @@ export async function nextQuickTalk(params: {
     await closeEmptySessionIfNeeded(supabaseAdmin, sessionId);
   }
 
+  const funnelPrefix = quickTalkFunnelPrefix(mode);
   await recordQuickTalkFunnel({
-    eventName: params.reason === "auto_alone" ? "quick_talk_auto_next" : "quick_talk_next_clicked",
+    eventName:
+      params.reason === "auto_alone"
+        ? `${funnelPrefix}_auto_next`
+        : `${funnelPrefix}_next_clicked`,
     deviceId,
     sessionId,
     classId,
-    meta: { reason: params.reason ?? "next" },
+    meta: { reason: params.reason ?? "next", entryMode: mode },
   });
 
   return matchQuickTalk({
@@ -920,6 +1027,7 @@ export async function nextQuickTalk(params: {
     excludeClassId: classId,
     excludeDeviceIds,
     reason: params.reason === "auto_alone" ? "auto_alone" : "next",
+    entryMode: mode,
   });
 }
 
@@ -927,10 +1035,12 @@ export async function cancelQuickTalk(params: {
   deviceId: string;
   sessionId?: string | null;
   classId?: string | null;
+  entryMode?: QuickTalkEntryMode;
 }): Promise<{ ok: true }> {
   const deviceId = String(params.deviceId ?? "").trim();
   const sessionId = String(params.sessionId ?? "").trim();
   const classId = String(params.classId ?? "").trim();
+  const mode = normalizeQuickTalkEntryMode(params.entryMode ?? "voice");
   if (!deviceId || !isJoinAllowedDeviceId(deviceId)) {
     return { ok: true };
   }
@@ -940,6 +1050,7 @@ export async function cancelQuickTalk(params: {
     {
       device_id: deviceId,
       status: "cancelled",
+      entry_mode: mode,
       matched_session_id: null,
       matched_class_id: null,
       claimed_by: null,
@@ -956,7 +1067,7 @@ export async function cancelQuickTalk(params: {
       await closeEmptySessionIfNeeded(supabaseAdmin, sessionId);
     }
   } else {
-    const active = await findActiveInCallSession(deviceId);
+    const active = await findActiveInCallSession(deviceId, mode);
     if (active) {
       const source = await loadLiveCallMembershipSnapshot(
         active.sessionId,
@@ -971,10 +1082,11 @@ export async function cancelQuickTalk(params: {
   }
 
   await recordQuickTalkFunnel({
-    eventName: "quick_talk_ended",
+    eventName: `${quickTalkFunnelPrefix(mode)}_ended`,
     deviceId,
     sessionId: sessionId || null,
     classId: classId || null,
+    meta: { entryMode: mode },
   });
   return { ok: true };
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isJoinAllowedDeviceId } from "@/lib/deviceIdValidation";
 import { cancelQuickTalk } from "@/lib/quickTalkMatch";
+import { normalizeQuickTalkEntryMode } from "@/lib/quickTalkMode";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -16,6 +17,7 @@ export async function POST(req: Request) {
     deviceId,
     sessionId: body.sessionId,
     classId: body.classId,
+    entryMode: normalizeQuickTalkEntryMode(body.entryMode),
   });
   return NextResponse.json({ ok: true });
 }

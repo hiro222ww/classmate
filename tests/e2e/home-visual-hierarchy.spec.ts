@@ -71,6 +71,13 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
       await expect(
         page.getByRole("button", { name: "今すぐ通話する", exact: true })
       ).toBeVisible();
+      await expect(page.getByRole("heading", { name: "サクッとチャット", exact: true })).toBeVisible();
+      await expect(
+        page.getByText("知らない誰かと、気軽にメッセージ。", { exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "今すぐチャットする", exact: true })
+      ).toBeVisible();
       await expect(page.getByRole("heading", { name: "ランダムクラス", exact: true })).toBeVisible();
       await expect(
         page.getByText("最大5人でクラスを作って話そう。", { exact: true })
@@ -152,27 +159,32 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
           page.evaluate(() => {
             const banner = document.querySelector(".cm-home-promo-banner");
             const quick = document.querySelector(".cm-quick-talk");
+            const chat = document.querySelector(".cm-quick-chat");
             const search = document.querySelector(".cm-home-theme-grid");
             const talk = document.querySelector(".cm-home-talk-hero");
             const my = document.getElementById("cm-home-my-class");
-            if (!banner || !quick || !search || !talk || !my) return false;
+            if (!banner || !quick || !chat || !search || !talk || !my) return false;
             const b = banner.getBoundingClientRect();
             const q = quick.getBoundingClientRect();
+            const c = chat.getBoundingClientRect();
             const s = search.getBoundingClientRect();
             const t = talk.getBoundingClientRect();
             const m = my.getBoundingClientRect();
             const orderOk =
               b.bottom <= q.top + 2 &&
-              q.bottom <= s.top + 2 &&
+              q.bottom <= c.top + 2 &&
+              c.bottom <= s.top + 2 &&
               s.bottom <= t.top + 2 &&
               t.bottom <= m.top + 2;
-            const cta = document.querySelector(
+            const voiceCta = document.querySelector(
               ".cm-quick-talk-cta"
             ) as HTMLElement | null;
-            const ctaVisible =
-              !!cta &&
-              cta.getBoundingClientRect().bottom <= window.innerHeight + 2;
-            return orderOk && ctaVisible && m.top > 200;
+            // Voice CTA must be above the fold; chat follows immediately under it.
+            const voiceCtaVisible =
+              !!voiceCta &&
+              voiceCta.getBoundingClientRect().bottom <= window.innerHeight + 2;
+            const chatTopVisible = c.top < window.innerHeight - 24;
+            return orderOk && voiceCtaVisible && chatTopVisible && m.top > 200;
           })
         )
         .toBe(true);

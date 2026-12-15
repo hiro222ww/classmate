@@ -24,6 +24,16 @@ export const FUNNEL_EVENT_NAMES = [
   "quick_talk_auto_next",
   "quick_talk_ended",
   "quick_talk_audio_connected",
+  "quick_chat_cta_clicked",
+  "quick_chat_match_started",
+  "quick_chat_match_joined_existing",
+  "quick_chat_match_created",
+  "quick_chat_match_waiting",
+  "quick_chat_match_success",
+  "quick_chat_match_cancelled",
+  "quick_chat_next_clicked",
+  "quick_chat_auto_next",
+  "quick_chat_ended",
 ] as const;
 
 export type FunnelEventName = (typeof FUNNEL_EVENT_NAMES)[number];

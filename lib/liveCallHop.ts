@@ -5,6 +5,7 @@ export type LiveCallHopCandidate = {
   classId: string;
   worldKey: string | null;
   topicKey: string | null;
+  className?: string | null;
   capacity: number;
   memberCount: number;
   inCallCount: number;
@@ -20,14 +21,19 @@ function normalizeKey(value: string | null | undefined): string {
   return raw;
 }
 
-export function isLiveCallHopJoinable(candidate: LiveCallHopCandidate): boolean {
+export function isLiveCallHopJoinable(
+  candidate: LiveCallHopCandidate,
+  options?: { expectedEntryMode?: string | null }
+): boolean {
   const status = String(candidate.status ?? "").trim().toLowerCase();
-  const entryMode = String(candidate.entryMode ?? "voice").trim().toLowerCase();
+  const entryMode = String(candidate.entryMode ?? "voice").trim().toLowerCase() || "voice";
+  const expected =
+    String(options?.expectedEntryMode ?? "voice").trim().toLowerCase() || "voice";
   const capacity = Math.max(
     1,
     Math.min(LIVE_CALL_MAX_CAPACITY, Math.floor(Number(candidate.capacity) || LIVE_CALL_MAX_CAPACITY))
   );
-  if (entryMode === "chat") return false;
+  if (entryMode !== expected) return false;
   if (status === "closed" || status === "expired" || status === "cancelled") {
     return false;
   }
@@ -64,14 +70,16 @@ export function rankLiveCallHopCandidates(params: {
   fromClassId: string;
   preferredWorldKey?: string | null;
   preferredTopicKey?: string | null;
+  expectedEntryMode?: string | null;
 }): LiveCallHopCandidate[] {
   const fromSessionId = String(params.fromSessionId ?? "").trim();
   const fromClassId = String(params.fromClassId ?? "").trim();
+  const expectedEntryMode = params.expectedEntryMode ?? "voice";
   return params.candidates
     .filter((candidate) => {
       if (String(candidate.sessionId ?? "").trim() === fromSessionId) return false;
       if (String(candidate.classId ?? "").trim() === fromClassId) return false;
-      return isLiveCallHopJoinable(candidate);
+      return isLiveCallHopJoinable(candidate, { expectedEntryMode });
     })
     .sort((a, b) => {
       const themeA = themeScore(
