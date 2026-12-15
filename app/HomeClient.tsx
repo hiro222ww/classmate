@@ -21,6 +21,7 @@ import { MyClassCard } from "@/components/home/MyClassCard";
 import { MyClassEmpty } from "@/components/home/MyClassEmpty";
 import { RandomTalkCta } from "@/components/home/RandomTalkCta";
 import { QuickTalkCta } from "@/components/home/QuickTalkCta";
+import { QuickChatCta } from "@/components/home/QuickChatCta";
 import { ExperienceSessionCard } from "@/components/home/ExperienceSessionCard";
 import type { ExperiencePhase } from "@/lib/experience/types";
 import HomeMenuSheet from "@/components/HomeMenuSheet";
@@ -518,6 +519,14 @@ export default function HomeClient() {
   const [quickBusyMode, setQuickBusyMode] = useState<"voice" | "chat" | null>(
     null
   );
+  const [quickTalkBusy, setQuickTalkBusy] = useState(false);
+  const [quickChatBusy, setQuickChatBusy] = useState(false);
+  const [quickTalkOnlineCount, setQuickTalkOnlineCount] = useState<
+    number | null
+  >(null);
+  const [quickChatOnlineCount, setQuickChatOnlineCount] = useState<
+    number | null
+  >(null);
   const [experienceBusy, setExperienceBusy] = useState(false);
   const [experiencePhase, setExperiencePhase] =
     useState<ExperiencePhase>("hidden");
@@ -980,6 +989,47 @@ export default function HomeClient() {
 
   useEffect(() => {
     setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadOnlineCounts() {
+      try {
+        const [voiceRes, chatRes] = await Promise.all([
+          fetch("/api/quick-talk/online-count?entryMode=voice", {
+            cache: "no-store",
+          }),
+          fetch("/api/quick-talk/online-count?entryMode=chat", {
+            cache: "no-store",
+          }),
+        ]);
+        const voiceJson = await voiceRes.json().catch(() => null);
+        const chatJson = await chatRes.json().catch(() => null);
+        if (cancelled) return;
+        setQuickTalkOnlineCount(
+          voiceRes.ok && voiceJson?.ok === true && typeof voiceJson.count === "number"
+            ? voiceJson.count
+            : null
+        );
+        setQuickChatOnlineCount(
+          chatRes.ok && chatJson?.ok === true && typeof chatJson.count === "number"
+            ? chatJson.count
+            : null
+        );
+      } catch {
+        if (cancelled) return;
+        setQuickTalkOnlineCount(null);
+        setQuickChatOnlineCount(null);
+      }
+    }
+    void loadOnlineCounts();
+    const timer = window.setInterval(() => {
+      void loadOnlineCounts();
+    }, 15_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, []);
 
   useEffect(() => {
@@ -3119,13 +3169,15 @@ console.log("[home] resolved ids", { classId, sessionId, json });
       ) : null}
 
       <QuickTalkCta
-        busy={quickBusy}
-        disabled={matchJoinBlocked}
+        busy={quickTalkBusy}
+        disabled={matchJoinBlocked || quickTalkBusy}
+        onlineCount={quickTalkOnlineCount}
         admissionStatusNotice={admissionStatusNotice}
         onAdmissionRefresh={() => {
           void reloadJoinWindow();
         }}
         onStart={() => {
+          if (quickTalkBusy || quickChatBusy) return;
           if (!hasMinimumProfile(profile)) {
             router.push("/onboarding");
             return;
@@ -3139,6 +3191,7 @@ console.log("[home] resolved ids", { classId, sessionId, json });
           ) {
             return;
           }
+          setQuickTalkBusy(true);
           const currentDeviceId = getDeviceId();
           void trackFunnelEvent({
             eventName: "quick_talk_cta_clicked",
@@ -3150,6 +3203,39 @@ console.log("[home] resolved ids", { classId, sessionId, json });
             userMuted: false,
           });
           router.push(withDev("/quick-talk"));
+        }}
+      />
+
+      <QuickChatCta
+        busy={quickChatBusy}
+        disabled={matchJoinBlocked || quickChatBusy}
+        onlineCount={quickChatOnlineCount}
+        admissionStatusNotice={admissionStatusNotice}
+        onAdmissionRefresh={() => {
+          void reloadJoinWindow();
+        }}
+        onStart={() => {
+          if (quickTalkBusy || quickChatBusy) return;
+          if (!hasMinimumProfile(profile)) {
+            router.push("/onboarding");
+            return;
+          }
+          if (
+            !guardMatchJoinAdmission({
+              loadState: joinWindowLoadState,
+              joinWindowOpen,
+              ignoreAdmission: opsTestFlags.ignoreAdmission,
+            })
+          ) {
+            return;
+          }
+          setQuickChatBusy(true);
+          const currentDeviceId = getDeviceId();
+          void trackFunnelEvent({
+            eventName: "quick_chat_cta_clicked",
+            deviceId: currentDeviceId,
+          });
+          router.push(withDev("/quick-chat"));
         }}
       />
 

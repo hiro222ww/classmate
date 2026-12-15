@@ -58,16 +58,28 @@ export async function loadLiveCallCandidatesForHop(params: {
   fromClassId?: string | null;
   preferredWorldKey?: string | null;
   preferredTopicKey?: string | null;
+  entryMode?: "voice" | "chat" | null;
+  presenceScreen?: "call" | "room" | null;
 }): Promise<LiveCallHopCandidate[]> {
   const fromSessionId = String(params.fromSessionId ?? "").trim();
   const fromClassId = String(params.fromClassId ?? "").trim();
   const preferredWorldKey = params.preferredWorldKey ?? null;
   const preferredTopicKey = params.preferredTopicKey ?? null;
+  const entryMode =
+    String(params.entryMode ?? "voice").trim().toLowerCase() === "chat"
+      ? "chat"
+      : "voice";
+  const presenceScreen =
+    params.presenceScreen === "call" || params.presenceScreen === "room"
+      ? params.presenceScreen
+      : entryMode === "chat"
+        ? "room"
+        : "call";
   const freshSince = new Date(Date.now() - PRESENCE_FRESH_MS_HOME).toISOString();
   let presenceQuery = supabaseAdmin
     .from("class_presence")
     .select("class_id,device_id,session_id,screen,last_seen_at")
-    .eq("screen", "call")
+    .eq("screen", presenceScreen)
     .gte("last_seen_at", freshSince)
     .limit(80);
   if (fromSessionId) {
@@ -105,14 +117,22 @@ export async function loadLiveCallCandidatesForHop(params: {
   const { data: classes } = classIds.length
     ? await supabaseAdmin
         .from("classes")
-        .select("id,world_key,topic_key")
+        .select("id,name,world_key,topic_key")
         .in("id", classIds)
-    : { data: [] as Array<{ id: string; world_key?: string | null; topic_key?: string | null }> };
+    : {
+        data: [] as Array<{
+          id: string;
+          name?: string | null;
+          world_key?: string | null;
+          topic_key?: string | null;
+        }>,
+      };
 
   const classMeta = new Map(
     (classes ?? []).map((row) => [
       String(row.id),
       {
+        className: row.name ? String(row.name) : null,
         worldKey: row.world_key ? String(row.world_key) : null,
         topicKey: row.topic_key ? String(row.topic_key) : null,
       },
@@ -138,12 +158,18 @@ export async function loadLiveCallCandidatesForHop(params: {
     const sessionId = String(session.id ?? "").trim();
     const classId = String(session.class_id ?? classBySession.get(sessionId) ?? "").trim();
     if (!sessionId || !classId) continue;
+    const sessionEntryMode =
+      String(session.entry_mode ?? "voice").trim().toLowerCase() === "chat"
+        ? "chat"
+        : "voice";
+    if (sessionEntryMode !== entryMode) continue;
     const meta = classMeta.get(classId);
     candidates.push({
       sessionId,
       classId,
       worldKey: meta?.worldKey ?? null,
       topicKey: meta?.topicKey ?? null,
+      className: meta?.className ?? null,
       capacity: Number(session.capacity ?? 5) || 5,
       memberCount: (membersBySession.get(sessionId) ?? []).length,
       memberDeviceIds: membersBySession.get(sessionId) ?? [],
@@ -152,7 +178,7 @@ export async function loadLiveCallCandidatesForHop(params: {
         ? String(session.members_locked_at)
         : null,
       status: String(session.status ?? ""),
-      entryMode: session.entry_mode ? String(session.entry_mode) : "voice",
+      entryMode: sessionEntryMode,
     });
   }
 
@@ -162,6 +188,7 @@ export async function loadLiveCallCandidatesForHop(params: {
     fromClassId,
     preferredWorldKey,
     preferredTopicKey,
+    expectedEntryMode: entryMode,
   });
 }
 
@@ -236,7 +263,13 @@ export async function joinLiveCallDestination(params: {
   dest: LiveCallHopCandidate;
   deviceId: string;
   displayName: string;
+  presenceScreen?: "call" | "room";
+  presenceStatus?: string;
 }): Promise<boolean> {
+  const presenceScreen = params.presenceScreen === "room" ? "room" : "call";
+  const presenceStatus =
+    String(params.presenceStatus ?? "").trim() ||
+    (presenceScreen === "room" ? "active" : "calling");
   const { data: liveMembers } = await supabaseAdmin
     .from("session_members")
     .select("device_id")
@@ -293,8 +326,8 @@ export async function joinLiveCallDestination(params: {
     classId: params.dest.classId,
     deviceId: params.deviceId,
     sessionId: params.dest.sessionId,
-    screen: "call",
-    status: "calling",
+    screen: presenceScreen,
+    status: presenceStatus,
     source: "nextLiveCallHop.join",
     reason: "hop_join",
     explicitLeave: false,

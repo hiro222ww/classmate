@@ -30,11 +30,13 @@ describe("quickTalkMatch policy", () => {
         candidate({
           sessionId: "prev",
           classId: "c-prev",
+          topicKey: "quick_talk",
           memberDeviceIds: ["peer-a"],
         }),
         candidate({
           sessionId: "blocked-room",
           classId: "c-block",
+          topicKey: "quick_talk",
           memberDeviceIds: ["blocked-user"],
           inCallCount: 1,
           memberCount: 1,
@@ -42,6 +44,7 @@ describe("quickTalkMatch policy", () => {
         candidate({
           sessionId: "full",
           classId: "c-full",
+          topicKey: "quick_talk",
           memberCount: 5,
           inCallCount: 4,
           memberDeviceIds: ["a", "b", "c", "d", "e"],
@@ -49,6 +52,7 @@ describe("quickTalkMatch policy", () => {
         candidate({
           sessionId: "open",
           classId: "c-open",
+          topicKey: "quick_talk",
           inCallCount: 2,
           memberCount: 2,
           memberDeviceIds: ["peer-x", "peer-y"],
@@ -58,6 +62,7 @@ describe("quickTalkMatch policy", () => {
       excludeDeviceIds: ["peer-a"],
       excludeSessionId: "prev",
       excludeClassId: "c-prev",
+      mode: "voice",
     });
     expect(picked.map((row) => row.sessionId)).toEqual(["open"]);
   });
@@ -67,6 +72,7 @@ describe("quickTalkMatch policy", () => {
       candidate({
         sessionId: "recent",
         classId: "c-recent",
+        topicKey: "quick_talk",
         memberDeviceIds: ["recent-peer"],
         inCallCount: 1,
         memberCount: 1,
@@ -74,6 +80,7 @@ describe("quickTalkMatch policy", () => {
       candidate({
         sessionId: "blocked",
         classId: "c-block",
+        topicKey: "quick_talk",
         memberDeviceIds: ["blocked-user"],
         inCallCount: 1,
         memberCount: 1,
@@ -84,6 +91,7 @@ describe("quickTalkMatch policy", () => {
       blockedDeviceIds: ["blocked-user"],
       excludeDeviceIds: ["recent-peer"],
       relaxPartnerExcludes: false,
+      mode: "voice",
     });
     expect(strict).toEqual([]);
 
@@ -92,8 +100,96 @@ describe("quickTalkMatch policy", () => {
       blockedDeviceIds: ["blocked-user"],
       excludeDeviceIds: ["recent-peer"],
       relaxPartnerExcludes: true,
+      mode: "voice",
     });
     expect(relaxed.map((row) => row.sessionId)).toEqual(["recent"]);
+  });
+
+  it("keeps only Quick Talk/Chat classes for the requested mode", () => {
+    const pickedVoice = pickQuickTalkLiveCandidates({
+      candidates: [
+        candidate({
+          sessionId: "qt",
+          classId: "c-qt",
+          topicKey: "quick_talk",
+          entryMode: "voice",
+          inCallCount: 1,
+          memberCount: 1,
+          memberDeviceIds: ["a"],
+        }),
+        candidate({
+          sessionId: "qc",
+          classId: "c-qc",
+          topicKey: "quick_chat",
+          entryMode: "chat",
+          inCallCount: 1,
+          memberCount: 1,
+          memberDeviceIds: ["b"],
+        }),
+        candidate({
+          sessionId: "random",
+          classId: "c-rand",
+          topicKey: "music",
+          entryMode: "voice",
+          className: "音楽",
+          inCallCount: 2,
+          memberCount: 2,
+          memberDeviceIds: ["c", "d"],
+        }),
+      ],
+      blockedDeviceIds: [],
+      excludeDeviceIds: [],
+      mode: "voice",
+    });
+    expect(pickedVoice.map((row) => row.sessionId)).toEqual(["qt"]);
+
+    const pickedChat = pickQuickTalkLiveCandidates({
+      candidates: [
+        candidate({
+          sessionId: "qt",
+          classId: "c-qt",
+          topicKey: "quick_talk",
+          entryMode: "voice",
+          inCallCount: 1,
+          memberCount: 1,
+          memberDeviceIds: ["a"],
+        }),
+        candidate({
+          sessionId: "qc",
+          classId: "c-qc",
+          topicKey: "quick_chat",
+          entryMode: "chat",
+          inCallCount: 1,
+          memberCount: 1,
+          memberDeviceIds: ["b"],
+        }),
+      ],
+      blockedDeviceIds: [],
+      excludeDeviceIds: [],
+      mode: "chat",
+    });
+    expect(pickedChat.map((row) => row.sessionId)).toEqual(["qc"]);
+  });
+
+  it("accepts legacy voice Quick Talk rows without topic_key", () => {
+    const picked = pickQuickTalkLiveCandidates({
+      candidates: [
+        candidate({
+          sessionId: "legacy",
+          classId: "c-legacy",
+          topicKey: null,
+          className: "サクッと通話 ab12",
+          entryMode: "voice",
+          inCallCount: 1,
+          memberCount: 1,
+          memberDeviceIds: ["a"],
+        }),
+      ],
+      blockedDeviceIds: [],
+      excludeDeviceIds: [],
+      mode: "voice",
+    });
+    expect(picked.map((row) => row.sessionId)).toEqual(["legacy"]);
   });
 
   it("does not auto-rematch after the user stops or before grace elapses", () => {

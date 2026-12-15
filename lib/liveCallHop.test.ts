@@ -48,7 +48,7 @@ describe("liveCallHop", () => {
     ).toBe(false);
   });
 
-  it("rejects full, locked, empty, and chat sessions", () => {
+  it("rejects full, locked, empty, and mismatched entry modes", () => {
     expect(
       isLiveCallHopJoinable(candidate({ sessionId: "s1", classId: "c1", memberCount: 5 }))
     ).toBe(false);
@@ -62,6 +62,18 @@ describe("liveCallHop", () => {
     ).toBe(false);
     expect(
       isLiveCallHopJoinable(candidate({ sessionId: "s1", classId: "c1", entryMode: "chat" }))
+    ).toBe(false);
+    expect(
+      isLiveCallHopJoinable(
+        candidate({ sessionId: "s1", classId: "c1", entryMode: "chat" }),
+        { expectedEntryMode: "chat" }
+      )
+    ).toBe(true);
+    expect(
+      isLiveCallHopJoinable(
+        candidate({ sessionId: "s1", classId: "c1", entryMode: "voice" }),
+        { expectedEntryMode: "chat" }
+      )
     ).toBe(false);
   });
 

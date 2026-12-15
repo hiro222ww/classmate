@@ -2,6 +2,11 @@ import {
   isLiveCallHopJoinable,
   type LiveCallHopCandidate,
 } from "@/lib/liveCallHop";
+import {
+  isQuickTalkClassRow,
+  normalizeQuickTalkEntryMode,
+  type QuickTalkEntryMode,
+} from "@/lib/quickTalkMode";
 
 export function pickQuickTalkLiveCandidates(params: {
   candidates: LiveCallHopCandidate[];
@@ -11,6 +16,7 @@ export function pickQuickTalkLiveCandidates(params: {
   excludeSessionId?: string | null;
   excludeClassId?: string | null;
   relaxPartnerExcludes?: boolean;
+  mode?: QuickTalkEntryMode;
 }): LiveCallHopCandidate[] {
   const selfId = String(params.selfDeviceId ?? "").trim();
   const blocked = new Set(
@@ -21,9 +27,29 @@ export function pickQuickTalkLiveCandidates(params: {
   );
   const excludeSessionId = String(params.excludeSessionId ?? "").trim();
   const excludeClassId = String(params.excludeClassId ?? "").trim();
+  const mode = params.mode ? normalizeQuickTalkEntryMode(params.mode) : null;
 
   return params.candidates.filter((candidate) => {
-    if (!isLiveCallHopJoinable(candidate)) return false;
+    if (!isLiveCallHopJoinable(candidate, { expectedEntryMode: mode ?? "voice" })) {
+      return false;
+    }
+    if (mode) {
+      const hasClassSignals =
+        candidate.topicKey != null ||
+        candidate.className != null ||
+        candidate.entryMode != null;
+      if (
+        hasClassSignals &&
+        !isQuickTalkClassRow({
+          topicKey: candidate.topicKey,
+          className: candidate.className,
+          entryMode: candidate.entryMode,
+          mode,
+        })
+      ) {
+        return false;
+      }
+    }
     if (excludeSessionId && candidate.sessionId === excludeSessionId) return false;
     if (excludeClassId && candidate.classId === excludeClassId) return false;
     const members = candidate.memberDeviceIds ?? [];
