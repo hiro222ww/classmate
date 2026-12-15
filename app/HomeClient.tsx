@@ -3118,6 +3118,41 @@ console.log("[home] resolved ids", { classId, sessionId, json });
         </div>
       ) : null}
 
+      <QuickTalkCta
+        busy={quickBusy}
+        disabled={matchJoinBlocked}
+        admissionStatusNotice={admissionStatusNotice}
+        onAdmissionRefresh={() => {
+          void reloadJoinWindow();
+        }}
+        onStart={() => {
+          if (!hasMinimumProfile(profile)) {
+            router.push("/onboarding");
+            return;
+          }
+          if (
+            !guardMatchJoinAdmission({
+              loadState: joinWindowLoadState,
+              joinWindowOpen,
+              ignoreAdmission: opsTestFlags.ignoreAdmission,
+            })
+          ) {
+            return;
+          }
+          const currentDeviceId = getDeviceId();
+          void trackFunnelEvent({
+            eventName: "quick_talk_cta_clicked",
+            deviceId: currentDeviceId,
+          });
+          void prepareImmediateCallJoin({
+            source: "quick_talk",
+            deviceId: currentDeviceId,
+            userMuted: false,
+          });
+          router.push(withDev("/quick-talk"));
+        }}
+      />
+
       <HomeThemeGrid className="cm-stagger-3" />
 
       {quickBusyMode === "voice" ? (
@@ -3136,40 +3171,6 @@ console.log("[home] resolved ids", { classId, sessionId, json });
           onGoRandom={() => {
             const el = document.getElementById("cm-home-random");
             el?.scrollIntoView({ behavior: "smooth", block: "center" });
-          }}
-        />
-        <QuickTalkCta
-          busy={quickBusy}
-          disabled={matchJoinBlocked}
-          admissionStatusNotice={admissionStatusNotice}
-          onAdmissionRefresh={() => {
-            void reloadJoinWindow();
-          }}
-          onStart={() => {
-            if (!hasMinimumProfile(profile)) {
-              router.push("/onboarding");
-              return;
-            }
-            if (
-              !guardMatchJoinAdmission({
-                loadState: joinWindowLoadState,
-                joinWindowOpen,
-                ignoreAdmission: opsTestFlags.ignoreAdmission,
-              })
-            ) {
-              return;
-            }
-            const currentDeviceId = getDeviceId();
-            void trackFunnelEvent({
-              eventName: "quick_talk_cta_clicked",
-              deviceId: currentDeviceId,
-            });
-            void prepareImmediateCallJoin({
-              source: "quick_talk",
-              deviceId: currentDeviceId,
-              userMuted: false,
-            });
-            router.push(withDev("/quick-talk"));
           }}
         />
         <RandomTalkCta
