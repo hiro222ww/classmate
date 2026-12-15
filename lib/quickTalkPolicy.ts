@@ -34,12 +34,8 @@ export function pickQuickTalkLiveCandidates(params: {
       return false;
     }
     if (mode) {
-      const hasClassSignals =
-        candidate.topicKey != null ||
-        candidate.className != null ||
-        candidate.entryMode != null;
+      // Always require QT topic/legacy identity — never mid-join random classes.
       if (
-        hasClassSignals &&
         !isQuickTalkClassRow({
           topicKey: candidate.topicKey,
           className: candidate.className,

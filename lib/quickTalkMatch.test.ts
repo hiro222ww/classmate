@@ -192,6 +192,27 @@ describe("quickTalkMatch policy", () => {
     expect(picked.map((row) => row.sessionId)).toEqual(["legacy"]);
   });
 
+  it("rejects voice rooms with null topic that are not Quick Talk", () => {
+    const picked = pickQuickTalkLiveCandidates({
+      candidates: [
+        candidate({
+          sessionId: "rand-null",
+          classId: "c-rand-null",
+          topicKey: null,
+          className: "雑談ルーム",
+          entryMode: "voice",
+          inCallCount: 2,
+          memberCount: 2,
+          memberDeviceIds: ["a", "b"],
+        }),
+      ],
+      blockedDeviceIds: [],
+      excludeDeviceIds: [],
+      mode: "voice",
+    });
+    expect(picked).toEqual([]);
+  });
+
   it("does not auto-rematch after the user stops or before grace elapses", () => {
     expect(
       shouldAutoRematchWhenAlone({

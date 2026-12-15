@@ -994,6 +994,12 @@ export default function HomeClient() {
   useEffect(() => {
     let cancelled = false;
     async function loadOnlineCounts() {
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState !== "visible"
+      ) {
+        return;
+      }
       try {
         const [voiceRes, chatRes] = await Promise.all([
           fetch("/api/quick-talk/online-count?entryMode=voice", {
@@ -1026,9 +1032,16 @@ export default function HomeClient() {
     const timer = window.setInterval(() => {
       void loadOnlineCounts();
     }, 15_000);
+    function onVisibility() {
+      if (document.visibilityState === "visible") {
+        void loadOnlineCounts();
+      }
+    }
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
 
@@ -3170,14 +3183,14 @@ console.log("[home] resolved ids", { classId, sessionId, json });
 
       <QuickTalkCta
         busy={quickTalkBusy}
-        disabled={matchJoinBlocked || quickTalkBusy}
+        disabled={matchJoinBlocked || quickTalkBusy || quickChatBusy || quickBusy}
         onlineCount={quickTalkOnlineCount}
         admissionStatusNotice={admissionStatusNotice}
         onAdmissionRefresh={() => {
           void reloadJoinWindow();
         }}
         onStart={() => {
-          if (quickTalkBusy || quickChatBusy) return;
+          if (quickTalkBusy || quickChatBusy || quickBusy) return;
           if (!hasMinimumProfile(profile)) {
             router.push("/onboarding");
             return;
@@ -3208,14 +3221,14 @@ console.log("[home] resolved ids", { classId, sessionId, json });
 
       <QuickChatCta
         busy={quickChatBusy}
-        disabled={matchJoinBlocked || quickChatBusy}
+        disabled={matchJoinBlocked || quickChatBusy || quickTalkBusy || quickBusy}
         onlineCount={quickChatOnlineCount}
         admissionStatusNotice={admissionStatusNotice}
         onAdmissionRefresh={() => {
           void reloadJoinWindow();
         }}
         onStart={() => {
-          if (quickTalkBusy || quickChatBusy) return;
+          if (quickTalkBusy || quickChatBusy || quickBusy) return;
           if (!hasMinimumProfile(profile)) {
             router.push("/onboarding");
             return;
@@ -3250,7 +3263,9 @@ console.log("[home] resolved ids", { classId, sessionId, json });
           phase={experiencePhase}
           event={experienceEvent}
           busy={experienceBusy}
-          joinDisabled={experienceBusy || quickBusy}
+          joinDisabled={
+            experienceBusy || quickBusy || quickTalkBusy || quickChatBusy
+          }
           onJoin={() => {
             void joinExperienceSession();
           }}
@@ -3260,9 +3275,11 @@ console.log("[home] resolved ids", { classId, sessionId, json });
           }}
         />
         <RandomTalkCta
-          voiceBusy={quickBusy}
+          voiceBusy={quickBusy && quickBusyMode === "voice"}
           chatBusy={quickBusy && quickBusyMode === "chat"}
-          matchJoinDisabled={matchJoinBlocked}
+          matchJoinDisabled={
+            matchJoinBlocked || quickTalkBusy || quickChatBusy
+          }
           admissionStatusNotice={admissionStatusNotice}
           onAdmissionRefresh={() => {
             void reloadJoinWindow();
