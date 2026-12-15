@@ -68,21 +68,14 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
       await checkActions(page);
       await expect(page.getByRole("heading", { name: "サクッと通話", exact: true })).toBeVisible();
       await expect(page.getByText("知らない誰かと、今すぐ話そう。", { exact: true })).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "今すぐ通話する", exact: true })
+      ).toBeVisible();
       await expect(page.getByRole("heading", { name: "ランダムクラス", exact: true })).toBeVisible();
       await expect(
         page.getByText("最大5人でクラスを作って話そう。", { exact: true })
       ).toBeVisible();
       await expect(page.getByRole("heading", { name: "ランダム通話", exact: true })).toHaveCount(0);
-      const talkGap = await page.evaluate(() => {
-        const quick = document.querySelector(".cm-quick-talk");
-        const random = document.querySelector(".cm-random-talk");
-        if (!quick || !random) return -1;
-        return Math.round(
-          random.getBoundingClientRect().top - quick.getBoundingClientRect().bottom
-        );
-      });
-      expect(talkGap).toBeGreaterThanOrEqual(14);
-      expect(talkGap).toBeLessThanOrEqual(20);
       const peopleIcon = page.locator("#cm-home-random .cm-random-talk-glyph svg");
       await expect(peopleIcon).toBeVisible();
       await expect(peopleIcon.locator("circle")).toHaveCount(1);
@@ -158,19 +151,28 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
         .poll(async () =>
           page.evaluate(() => {
             const banner = document.querySelector(".cm-home-promo-banner");
+            const quick = document.querySelector(".cm-quick-talk");
             const search = document.querySelector(".cm-home-theme-grid");
             const talk = document.querySelector(".cm-home-talk-hero");
             const my = document.getElementById("cm-home-my-class");
-            if (!banner || !search || !talk || !my) return false;
+            if (!banner || !quick || !search || !talk || !my) return false;
             const b = banner.getBoundingClientRect();
+            const q = quick.getBoundingClientRect();
             const s = search.getBoundingClientRect();
             const t = talk.getBoundingClientRect();
             const m = my.getBoundingClientRect();
             const orderOk =
-              b.bottom <= s.top + 2 &&
+              b.bottom <= q.top + 2 &&
+              q.bottom <= s.top + 2 &&
               s.bottom <= t.top + 2 &&
               t.bottom <= m.top + 2;
-            return orderOk && m.top > 200;
+            const cta = document.querySelector(
+              ".cm-quick-talk-cta"
+            ) as HTMLElement | null;
+            const ctaVisible =
+              !!cta &&
+              cta.getBoundingClientRect().bottom <= window.innerHeight + 2;
+            return orderOk && ctaVisible && m.top > 200;
           })
         )
         .toBe(true);
