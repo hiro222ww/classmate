@@ -85,24 +85,7 @@ $$;
 REVOKE ALL ON FUNCTION public.quick_talk_claim_waiter(text, text[], text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.quick_talk_claim_waiter(text, text[], text) TO service_role;
 
--- Keep the 2-arg overload for older service callers (voice-only).
-CREATE OR REPLACE FUNCTION public.quick_talk_claim_waiter(
-  p_claimer_device_id text,
-  p_exclude_device_ids text[] DEFAULT ARRAY[]::text[]
-)
-RETURNS TABLE (
-  device_id text,
-  display_name text,
-  exclude_session_id uuid,
-  exclude_class_id uuid,
-  exclude_device_ids text[]
-)
-LANGUAGE sql
-SECURITY DEFINER
-SET search_path = public
-AS $$
-  SELECT * FROM public.quick_talk_claim_waiter(p_claimer_device_id, p_exclude_device_ids, 'voice');
-$$;
-
-REVOKE ALL ON FUNCTION public.quick_talk_claim_waiter(text, text[]) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.quick_talk_claim_waiter(text, text[]) TO service_role;
+-- Drop legacy 2-arg overload if present. PostgREST cannot resolve overloads when
+-- callers omit p_entry_mode; a single 3-arg function with DEFAULT 'voice' keeps
+-- old 2-parameter RPC payloads working as voice.
+DROP FUNCTION IF EXISTS public.quick_talk_claim_waiter(text, text[]);
