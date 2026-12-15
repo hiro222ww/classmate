@@ -1,6 +1,12 @@
 /** Pure age-policy rules — safe to import from Client Components (no Supabase). */
 
-/** 18歳未満 / 高校生以下を対象外とする本番初期モード */
+/**
+ * Service-wide eligibility floor (満15歳以上).
+ * Distinct from ADULT_AGE_THRESHOLD (18) used for guardian consent / sensitive themes.
+ */
+export const SERVICE_MIN_AGE = 15;
+
+/** Adult threshold: under this age requires guardian consent; sensitive themes stay 18+. */
 export const ADULT_AGE_THRESHOLD = 18;
 
 /** ON 時の年齢スライダー範囲（OFF 時の 130 とは別） */
@@ -119,12 +125,17 @@ export function resolveClientAgeMode(settingsJson: unknown): AgeMode {
   return resolveAgeModeFromSettings(settingsJson);
 }
 
+export function serviceMinAgeUserMessage() {
+  return `本サービスは満${SERVICE_MIN_AGE}歳以上の方がご利用いただけます。`;
+}
+
+/** @deprecated Prefer serviceMinAgeUserMessage for eligibility; kept for API error aliases. */
 export function adultOnlyUserMessage() {
-  return "現在このサービスは18歳以上のみ利用できます。";
+  return serviceMinAgeUserMessage();
 }
 
 export function guardianConsentRequiredMessage() {
-  return "18歳未満の方は保護者の同意が必要です。";
+  return "18歳未満の方は、親権者等の法定代理人の同意を得たうえでご利用ください。";
 }
 
 export type AgeFilterBounds = {
@@ -179,19 +190,30 @@ export function checkSelfAgeForJoin(
     };
   }
 
-  if (mode === "post_high_school_only" && age < ADULT_AGE_THRESHOLD) {
+  // Default service eligibility: 満15歳以上（高校生含む）。
+  if (mode === "post_high_school_only" && age < SERVICE_MIN_AGE) {
     return {
       ok: false,
       error: "adult_only",
-      message: adultOnlyUserMessage(),
+      message: serviceMinAgeUserMessage(),
     };
   }
 
+  // Experiment mode floor (unchanged): keep 16+ when that mode is explicitly on.
   if (mode === "open_16_plus" && age < 16) {
     return {
       ok: false,
       error: "adult_only",
       message: "16歳未満の方はご利用いただけません。",
+    };
+  }
+
+  // minor_separated_test still uses SERVICE_MIN_AGE as the absolute floor.
+  if (mode === "minor_separated_test" && age < SERVICE_MIN_AGE) {
+    return {
+      ok: false,
+      error: "adult_only",
+      message: serviceMinAgeUserMessage(),
     };
   }
 
@@ -208,11 +230,8 @@ export function checkProfileRegistrationAge(params: {
     return joinCheck;
   }
 
-  if (
-    params.age < ADULT_AGE_THRESHOLD &&
-    params.mode !== "post_high_school_only" &&
-    !params.guardianConsent
-  ) {
+  // 18歳未満は全モードで親権者等の同意が必要（規約と画面を一致）。
+  if (params.age < ADULT_AGE_THRESHOLD && !params.guardianConsent) {
     return {
       ok: false,
       error: "guardian_consent_required",

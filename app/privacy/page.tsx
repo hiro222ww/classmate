@@ -81,8 +81,8 @@ export default function PrivacyPage() {
 
       <SectionTitle>6. 未成年者</SectionTitle>
       <p style={{ marginBottom: 16 }}>
-        本サービスは原則として18歳未満および高校生以下を対象としません。
-        検証環境等で例外的に未成年利用を許可する場合でも、保護者同意等の追加措置を講じます。
+        本サービスは満15歳以上の方がご利用いただけます。18歳未満の方は、親権者等の法定代理人の同意を得たうえでご利用ください。
+        満15歳未満の方はご利用いただけません。
       </p>
 
       <SectionTitle>7. 安全管理</SectionTitle>

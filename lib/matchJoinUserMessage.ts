@@ -29,7 +29,9 @@ export function resolveMatchJoinUserMessage(
       return "このテーマは参加条件により利用できません。";
     case "adult_only":
     case "minors_disabled":
-      return "現在このサービスは18歳以上のみ利用できます。";
+      return "本サービスは満15歳以上の方がご利用いただけます。";
+    case "guardian_consent_required":
+      return "18歳未満の方は、親権者等の法定代理人の同意を得たうえでご利用ください。";
     case "sensitive_topic_adult_only":
     case "topic_min_age":
       return "このテーマは利用条件により参加できません。";

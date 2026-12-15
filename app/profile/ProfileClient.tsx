@@ -12,8 +12,9 @@ import {
 import {
   adultOnlyUserMessage,
   guardianConsentRequiredMessage,
-  resolveMinorsEnabledFromSettings,
   ADULT_AGE_THRESHOLD,
+  SERVICE_MIN_AGE,
+  serviceMinAgeUserMessage,
 } from "@/lib/agePolicyRules";
 import {
   buildProfileEditPath,
@@ -69,8 +70,10 @@ const BASIC_INFO_HELP =
   "クラス参加に必要な項目です。生年月日は年齢のみ表示され、本人確認用に使います。";
 const BIRTHDATE_HELP =
   "プロフィールには生年月日ではなく、年齢のみ表示されます。";
-const MINOR_FUTURE_HELP =
-  "今後の運用状況に応じて受付を開始する可能性があります。";
+const UNDERAGE_HELP =
+  "満15歳未満の方はご利用いただけません。満15歳の誕生日を迎えてから再度お試しください。";
+const GUARDIAN_CONSENT_HELP =
+  "18歳未満の方は、親権者等の法定代理人の同意を得たうえでご利用ください。画面上の同意確認は規約上の説明と同じ内容です。";
 const PROFILE_DETAIL_HELP =
   "任意の項目です。趣味や自己紹介、写真は他の参加者に公開されます。";
 const SHOW_AGE_HELP =
@@ -268,11 +271,14 @@ export default function ProfileClient() {
   const [compressing, setCompressing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
-  const [minorsEnabled, setMinorsEnabled] = useState(false);
   const [hasExistingProfile, setHasExistingProfile] = useState(false);
 
   const age = useMemo(() => calcAge(birthDate), [birthDate]);
+  const isUnderServiceMin =
+    age !== null && age < SERVICE_MIN_AGE;
   const isMinor = age !== null && age < ADULT_AGE_THRESHOLD;
+  const needsGuardianConsent =
+    isMinor && !isUnderServiceMin;
   const todayISO = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
   const legalConsentOk = !needsLegalConsent || legalAgreed;
@@ -282,6 +288,8 @@ export default function ProfileClient() {
     isValidISODateString(birthDate) &&
     (gender === "male" || gender === "female") &&
     legalConsentOk &&
+    !isUnderServiceMin &&
+    (!needsGuardianConsent || guardianConsent) &&
     !compressing &&
     !submitting;
 
@@ -311,24 +319,13 @@ export default function ProfileClient() {
       setPhotoInfo("");
 
       try {
-        const [profileRes, settingsRes] = await Promise.all([
-          authenticatedFetch(`/api/profile?device_id=${encodeURIComponent(id)}`, {
+        const profileRes = await authenticatedFetch(
+          `/api/profile?device_id=${encodeURIComponent(id)}`,
+          {
             method: "GET",
             cache: "no-store",
-          }),
-          fetch("/api/settings", { cache: "no-store" }),
-        ]);
-
-        if (!settingsRes.ok) {
-          setMinorsEnabled(false);
-        } else {
-          const settingsJson = (await settingsRes.json().catch(() => null)) as {
-            minors_enabled?: boolean;
-            settings?: { minors_enabled?: boolean };
-          } | null;
-
-          setMinorsEnabled(resolveMinorsEnabledFromSettings(settingsJson));
-        }
+          }
+        );
 
         if (!profileRes.ok) return;
 
@@ -450,6 +447,16 @@ export default function ProfileClient() {
       setErrorMsg(
         "利用規約、プライバシーポリシー、コミュニティガイドラインへの同意が必要です。"
       );
+      return;
+    }
+
+    if (age !== null && age < SERVICE_MIN_AGE) {
+      setErrorMsg(serviceMinAgeUserMessage());
+      return;
+    }
+
+    if (age !== null && age < ADULT_AGE_THRESHOLD && !guardianConsent) {
+      setErrorMsg(guardianConsentRequiredMessage());
       return;
     }
 
@@ -617,15 +624,9 @@ export default function ProfileClient() {
             {BASIC_INFO_HELP}
             <br />
             <br />
-            {minorsEnabled !== true ? (
-              adultOnlyUserMessage()
-            ) : (
-              <>
-                {guardianConsentRequiredMessage()}
-                <br />
-                保護者の同意を得たうえでご利用ください。
-              </>
-            )}
+            {serviceMinAgeUserMessage()}
+            <br />
+            {guardianConsentRequiredMessage()}
           </>
         }
       >
@@ -671,7 +672,7 @@ export default function ProfileClient() {
             </p>
           ) : null}
 
-          {isMinor && minorsEnabled !== true && (
+          {isUnderServiceMin ? (
             <div
               className="cm-home-error cm-profile-notice cm-profile-notice--danger"
               style={{
@@ -693,13 +694,13 @@ export default function ProfileClient() {
                   color: "#842029",
                 }}
               >
-                <span>{adultOnlyUserMessage()}</span>
-                <HelpTip label="受付について" content={MINOR_FUTURE_HELP} />
+                <span>{serviceMinAgeUserMessage()}</span>
+                <HelpTip label="受付について" content={UNDERAGE_HELP} />
               </div>
             </div>
-          )}
+          ) : null}
 
-          {isMinor && minorsEnabled === true && (
+          {needsGuardianConsent ? (
             <div
               className="cm-call-banner cm-call-banner--warn cm-profile-notice cm-profile-notice--guardian"
               style={{
@@ -714,21 +715,29 @@ export default function ProfileClient() {
               <label
                 style={{
                   display: "flex",
-                  alignItems: "center",
+                  alignItems: "flex-start",
                   gap: 8,
                   color: "#664d03",
                   fontWeight: 700,
+                  lineHeight: 1.45,
                 }}
               >
                 <input
                   type="checkbox"
                   checked={guardianConsent}
                   onChange={(e) => setGuardianConsent(e.target.checked)}
+                  style={{ marginTop: 3 }}
                 />
-                保護者の同意を得ています
+                <span>
+                  親権者等の法定代理人の同意を得たうえで利用します
+                  <HelpTip
+                    label="同意について"
+                    content={GUARDIAN_CONSENT_HELP}
+                  />
+                </span>
               </label>
             </div>
-          )}
+          ) : null}
         </div>
 
         <div style={{ display: "grid", gap: 6 }}>

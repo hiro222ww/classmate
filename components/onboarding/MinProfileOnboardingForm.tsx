@@ -1,14 +1,19 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import { LegalConsentCheckbox } from "@/components/LegalDocumentLinks";
 import { FormFieldLabel, FormSection } from "@/components/FormFieldLabel";
 import { DECLARED_AGE_MAX, DECLARED_AGE_MIN } from "@/lib/profileClient";
-import { adultOnlyUserMessage } from "@/lib/agePolicyRules";
+import {
+  ADULT_AGE_THRESHOLD,
+  guardianConsentRequiredMessage,
+  serviceMinAgeUserMessage,
+} from "@/lib/agePolicyRules";
 
 export type MinProfileFormValues = {
   displayName: string;
   declaredAge: number;
+  guardianConsent: boolean;
 };
 
 export type MinProfileFormValidation =
@@ -20,6 +25,7 @@ export function validateMinProfileForm(input: {
   displayName: string;
   age: string;
   legalAgreed: boolean;
+  guardianConsent?: boolean;
 }): MinProfileFormValidation {
   const name = String(input.displayName ?? "").trim();
   const declaredAge = Number(input.age);
@@ -32,7 +38,13 @@ export function validateMinProfileForm(input: {
     declaredAge < DECLARED_AGE_MIN ||
     declaredAge > DECLARED_AGE_MAX
   ) {
-    return { ok: false, error: adultOnlyUserMessage() };
+    return { ok: false, error: serviceMinAgeUserMessage() };
+  }
+  if (
+    Math.floor(declaredAge) < ADULT_AGE_THRESHOLD &&
+    input.guardianConsent !== true
+  ) {
+    return { ok: false, error: guardianConsentRequiredMessage() };
   }
   if (!input.legalAgreed) {
     return { ok: false, error: "利用規約などへの同意が必要です。" };
@@ -43,6 +55,10 @@ export function validateMinProfileForm(input: {
     values: {
       displayName: name,
       declaredAge: Math.floor(declaredAge),
+      guardianConsent:
+        Math.floor(declaredAge) < ADULT_AGE_THRESHOLD
+          ? input.guardianConsent === true
+          : false,
     },
   };
 }
@@ -69,8 +85,18 @@ export function MinProfileOnboardingForm({
   const [displayName, setDisplayName] = useState(initialDisplayName);
   const [age, setAge] = useState(initialAge);
   const [legalAgreed, setLegalAgreed] = useState(false);
+  const [guardianConsent, setGuardianConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const parsedAge = useMemo(() => {
+    const n = Number(age);
+    return Number.isFinite(n) ? Math.floor(n) : null;
+  }, [age]);
+  const needsGuardianConsent =
+    parsedAge !== null &&
+    parsedAge >= DECLARED_AGE_MIN &&
+    parsedAge < ADULT_AGE_THRESHOLD;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -81,6 +107,7 @@ export function MinProfileOnboardingForm({
       displayName,
       age,
       legalAgreed,
+      guardianConsent,
     });
     if (!validated.ok) {
       setError(validated.error);
@@ -148,15 +175,48 @@ export function MinProfileOnboardingForm({
             min={DECLARED_AGE_MIN}
             max={DECLARED_AGE_MAX}
             value={age}
-            onChange={(e) => setAge(e.target.value)}
+            onChange={(e) => {
+              setAge(e.target.value);
+              setGuardianConsent(false);
+            }}
             required
             style={{ width: "100%", padding: "10px 12px", borderRadius: 10 }}
           />
           <p style={{ margin: 0, fontSize: 12, color: "#6b7280" }}>
-            {DECLARED_AGE_MIN}
-            歳以上の方がご利用いただけます。
+            満{DECLARED_AGE_MIN}
+            歳以上の方がご利用いただけます。18歳未満の方は親権者等の同意が必要です。
           </p>
         </FormSection>
+
+        {needsGuardianConsent ? (
+          <FormSection
+            title="親権者等の同意"
+            helpLabel="同意について"
+            helpContent={guardianConsentRequiredMessage()}
+          >
+            <label
+              style={{
+                display: "flex",
+                alignItems: "flex-start",
+                gap: 8,
+                fontSize: 13,
+                fontWeight: 650,
+                color: "#374151",
+                lineHeight: 1.45,
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={guardianConsent}
+                onChange={(e) => setGuardianConsent(e.target.checked)}
+                style={{ marginTop: 3 }}
+              />
+              <span>
+                親権者等の法定代理人の同意を得たうえで利用します
+              </span>
+            </label>
+          </FormSection>
+        ) : null}
 
         <FormSection
           title="同意"

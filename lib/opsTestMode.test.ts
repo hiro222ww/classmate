@@ -108,7 +108,9 @@ describe("ops age gate semantics", () => {
     };
     expect(shouldBypassProfileAgeGates(flags)).toBe(true);
     expect(shouldBypassJoinAgeGates(flags)).toBe(false);
-    expect(checkSelfAgeForJoin(16, "post_high_school_only").ok).toBe(false);
+    // 16 is eligible for service join; bypass is about profile gates only.
+    expect(checkSelfAgeForJoin(16, "post_high_school_only").ok).toBe(true);
+    expect(checkSelfAgeForJoin(14, "post_high_school_only").ok).toBe(false);
   });
 
   it("ignoreAge ON / allowMinorProfile OFF → join only", () => {
@@ -126,7 +128,7 @@ describe("ops age gate semantics", () => {
     const otherUserReq = new Request("http://localhost/api/class/match-join-v2");
     expect(resolveOpsTestFlags(otherUserReq)).toEqual(DEFAULT_OPS_TEST_FLAGS);
     expect(shouldBypassJoinAgeGates(DEFAULT_OPS_TEST_FLAGS)).toBe(false);
-    expect(checkSelfAgeForJoin(16, "post_high_school_only").ok).toBe(false);
+    expect(checkSelfAgeForJoin(14, "post_high_school_only").ok).toBe(false);
   });
 });
 
