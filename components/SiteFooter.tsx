@@ -32,7 +32,9 @@ export default function SiteFooter() {
 
   const hideForImmersive =
     Boolean(pathname) &&
-    (pathname.startsWith("/call") || pathname.startsWith("/room"));
+    (pathname.startsWith("/call") ||
+      pathname.startsWith("/room") ||
+      pathname.startsWith("/houkago"));
 
   if (hideForImmersive) return null;
 

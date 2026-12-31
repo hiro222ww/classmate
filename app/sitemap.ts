@@ -11,6 +11,7 @@ const PUBLIC_PATHS: Array<{
   priority: number;
 }> = [
   { path: "/", changeFrequency: "weekly", priority: 1 },
+  { path: "/houkago", changeFrequency: "daily", priority: 0.9 },
   { path: "/about", changeFrequency: "monthly", priority: 0.7 },
   { path: "/terms", changeFrequency: "yearly", priority: 0.3 },
   { path: "/privacy", changeFrequency: "yearly", priority: 0.3 },
@@ -20,7 +21,13 @@ const PUBLIC_PATHS: Array<{
 export default function sitemap(): MetadataRoute.Sitemap {
   const lastModified = new Date();
 
-  return PUBLIC_PATHS.map(({ path, changeFrequency, priority }) => ({
+  // トップが新しい教室のときは、以前のホームと紹介ページを検索に出さない
+  const paths =
+    process.env.SCHOOL_HOME === "1"
+      ? PUBLIC_PATHS.filter((p) => p.path !== "/" && p.path !== "/about")
+      : PUBLIC_PATHS;
+
+  return paths.map(({ path, changeFrequency, priority }) => ({
     url: path === "/" ? `${SITE_ORIGIN}/` : `${SITE_ORIGIN}${path}`,
     lastModified,
     changeFrequency,

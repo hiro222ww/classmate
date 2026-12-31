@@ -11,6 +11,7 @@ const HIDDEN_PREFIXES = [
   "/guidelines",
   "/about",
   "/legal",
+  "/houkago",
 ];
 
 const DASHBOARD_HEADER_PATHS = new Set(["/", "/class/select", "/class/mine"]);

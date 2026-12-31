@@ -177,6 +177,7 @@ export function shouldHideMobileBottomNav(pathname: string): boolean {
   if (!p) return true;
   if (p.startsWith("/call")) return true;
   if (p.startsWith("/room")) return true;
+  if (p.startsWith("/houkago")) return true;
   if (p.startsWith("/app")) return true;
   if (p.startsWith("/auth")) return true;
   if (p.startsWith("/login")) return true;
