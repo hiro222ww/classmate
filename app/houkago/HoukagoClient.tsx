@@ -34,6 +34,8 @@ export default function HoukagoClient({ invite }: { invite: { id: string; topic:
     const vv = window.visualViewport;
     if (!vv) return;
     const fit = () => {
+      // 読み込み直後などに0と知らせてくる端末がある。そのまま使うと画面が消える
+      if (vv.height < 120) return;
       root.current?.style.setProperty("--h", `${vv.height}px`);
       root.current?.style.setProperty("--top", `${vv.offsetTop}px`);
     };
@@ -348,18 +350,18 @@ function BookView(props: { onHall: () => void; onEnter: (room: string) => void; 
         {classes.length >= free ? (
           <div className="slot no"><b>もっと残したいときは</b><p>無料の{free}つが埋まりました。4つ目からの有料の枠は、準備中です。</p></div>
         ) : null}
-        <h2>1対1でまた話せる人<span>{pairs.length}人</span></h2>
+        <h2>クラスメイト<span>{pairs.length}人</span></h2>
         {pairs.map((c) => (
           <div className="slot" key={c.id}>
             <b>{c.names[0] ? `${c.names[0]}さん` : "相手は抜けました"}</b>
             {sign(c) ? <span className="badge">{sign(c)}</span> : null}
             <div className="r">
               {c.names[0] ? <button type="button" className="p" onClick={() => onEnter(c.room)}>話しかける</button> : null}
-              <button type="button" className="ln" onClick={() => setQuitting(c)}>つながりを外す</button>
+              <button type="button" className="ln" onClick={() => setQuitting(c)}>クラスメイトをやめる</button>
             </div>
           </div>
         ))}
-        {book && pairs.length === 0 ? <p className="small">2人で話しているときに「また話せるようにする」を選ぶと、ここに残ります。</p> : null}
+        {book && pairs.length === 0 ? <p className="small">2人で話しているときに「クラスメイトになる」を選ぶと、ここに並びます。いつでも1対1で話せます。</p> : null}
       </div>
       <div className="foot">
         <button type="button" className="ln out" onClick={onHall}>教室をさがす</button>
@@ -368,7 +370,7 @@ function BookView(props: { onHall: () => void; onEnter: (room: string) => void; 
       {quitting ? (
         <div className="veil" role="dialog" aria-modal="true" aria-label="確認" style={{ position: "fixed" }}>
           <div className="sheet">
-            <h2>{quitting.pair ? `${quitting.names[0] ?? "相手"}さんとのつながりを外しますか？` : `「${quitting.name}」を抜けますか？`}</h2>
+            <h2>{quitting.pair ? `${quitting.names[0] ?? "相手"}さんとクラスメイトをやめますか？` : `「${quitting.name}」を抜けますか？`}</h2>
             <p>これまでの会話は読めなくなり、自分では戻れません。</p>
             <button
               type="button"
@@ -378,14 +380,14 @@ function BookView(props: { onHall: () => void; onEnter: (room: string) => void; 
                 setQuitting(null);
                 try {
                   await call("quit", { id: c.id });
-                  onToast(c.pair ? "つながりを外しました" : `「${c.name}」を抜けました`);
+                  onToast(c.pair ? "クラスメイトをやめました" : `「${c.name}」を抜けました`);
                 } catch (e) {
                   onToast((e as Error).message);
                 }
                 await load();
               }}
             >
-              {quitting.pair ? "外す" : "抜ける"}
+              {quitting.pair ? "やめる" : "抜ける"}
             </button>
             <button type="button" className="ln" onClick={() => setQuitting(null)}>やめておく</button>
           </div>

@@ -347,11 +347,11 @@ export default function Room(props: {
         {state.ask ? (
           <div className="ask">
             {state.ask.pair
-              ? `${state.ask.by ?? "相手"}さんが、また話せるようにしたいと言っています`
+              ? `${state.ask.by ?? "相手"}さんが、クラスメイトになりたいと言っています`
               : `${state.ask.by ?? "だれか"}さんが、この顔ぶれをクラス「${state.ask.name}」にしようと言っています`}
             <div>
               <button type="button" className="p" disabled={busy} onClick={() => void act(() => call("answer", { id: state.ask?.id, yes: true }))}>
-                {state.ask.pair ? "また話したい" : "入る"}
+                {state.ask.pair ? "クラスメイトになる" : "入る"}
               </button>
               <button type="button" disabled={busy} onClick={() => void act(() => call("answer", { id: state.ask?.id, yes: false }))}>
                 今回はいい
@@ -379,7 +379,7 @@ export default function Room(props: {
         <div className="home">
           {canKeep ? (
             <button type="button" className="ln" onClick={() => setSheet("keep")}>
-              {waitingReply ? "返事を待っています" : others.length > 1 ? "この顔ぶれをクラスにする" : "また話せるようにする"}
+              {waitingReply ? "返事を待っています" : others.length > 1 ? "この顔ぶれをクラスにする" : `${others[0].name}さんとクラスメイトになる`}
             </button>
           ) : null}
           {!isClass && others.length > 0 && !state.shut && state.people.length < state.cap ? (
@@ -486,7 +486,7 @@ function Keep(props: {
   if (joined?.classId) {
     body = (
       <>
-        <h2>{pair ? `${joined.names[0] ?? "相手"}さんと、また話せるようになりました` : `「${joined.name}」ができました`}</h2>
+        <h2>{pair ? `${joined.names[0] ?? "相手"}さんと、クラスメイトになりました` : `「${joined.name}」ができました`}</h2>
         {pair ? null : <ul className="names"><li>あなた</li>{joined.names.map((n, i) => <li key={i}>{n}</li>)}</ul>}
         <p>「あなたのクラス」から、いつでもまた話せます。このブラウザに残ります。</p>
         <button type="button" className="go" onClick={onClose}>このまま話を続ける</button>
@@ -497,7 +497,7 @@ function Keep(props: {
     body = (
       <>
         <h2>返事を待っています</h2>
-        <p>{pair ? "相手も選ぶと、教室を出た後もまた話せます。" : "だれか1人でも入ると、クラスができます。"}待つ間も、そのまま話せます。</p>
+        <p>{pair ? "相手も選ぶと、クラスメイトになります。" : "だれか1人でも入ると、クラスができます。"}待つ間も、そのまま話せます。</p>
         <button type="button" className="go" onClick={onClose}>話に戻る</button>
       </>
     );
@@ -518,10 +518,10 @@ function Keep(props: {
         }}
         style={{ display: "grid", gap: 12 }}
       >
-        <h2>{pair ? "また話せるようにしますか？" : "この顔ぶれを、クラスにしますか？"}</h2>
-        <ul className="names">{others.map((p) => <li key={p.id}>{p.name}</li>)}</ul>
+        <h2>{pair ? `${others[0]?.name ?? "相手"}さんと、クラスメイトになりますか？` : "この顔ぶれを、クラスにしますか？"}</h2>
+        {pair ? null : <ul className="names">{others.map((p) => <li key={p.id}>{p.name}</li>)}</ul>}
         {pair ? (
-          <p className="small">2人とも選ぶと、教室を出た後もまた話せます。数の制限はありません。</p>
+          <p>教室を出た後も、2人だけの教室でいつでも話せます。相手も選ぶと決まります。人数の制限はありません。</p>
         ) : (
           <>
             <label htmlFor="hk-class">クラスの名前</label>
@@ -529,7 +529,7 @@ function Keep(props: {
           </>
         )}
         {note ? <p className="err" role="alert">{note}</p> : null}
-        <button type="submit" className="go" disabled={busy}>{pair ? "また話せるようにする" : "クラスにしようと言ってみる"}</button>
+        <button type="submit" className="go" disabled={busy}>{pair ? "クラスメイトになる" : "クラスにしようと言ってみる"}</button>
         {pair ? null : <p className="small">入るかどうかは一人ずつ選びます。入らなかった人の名前は、誰にも出ません。</p>}
         <button type="button" className="ln" onClick={onClose}>まだいい</button>
       </form>
