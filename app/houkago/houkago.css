@@ -165,3 +165,5 @@
   .hk *, .hk *::before, .hk *::after { animation: none !important; transition: none !important; }
   .hk .dv { display: none; }
 }
+.hk a.go { display: grid; place-items: center; text-align: center; text-decoration: none; }
+.hk .post { white-space: pre-line; text-align: left; background: #f3f6fb; border: 1px solid #b9c6da; border-radius: 10px; padding: 12px 14px; line-height: 1.6; }

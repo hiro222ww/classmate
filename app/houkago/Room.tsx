@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } 
 import { ApiError, call } from "./api";
 import { colorOf, Seat } from "./art";
 import { isMuted, play, setMuted } from "./sound";
+import { callingUrl } from "@/lib/school/share";
 import { Voice, type Signal, type VoiceInfo, type VoiceMode } from "./voice";
 
 type Person = { id: string; name: string; voice: VoiceMode; epoch: string | null };
@@ -16,12 +17,14 @@ export type RoomState = {
   joined: { id: string; name: string; pair: boolean; classId: string | null; names: string[] } | null;
 };
 
+export type Talk = { topic: string | null; minutes: number };
+
 const LABEL: Record<VoiceMode, string> = { talk: "話す", hear: "聞く", none: "文字だけ" };
 const SILENT: VoiceInfo = { mode: "none", muted: false, blocked: false, connecting: false };
 
 export default function Room(props: {
   id: string;
-  onLeave: (message?: string) => void;
+  onLeave: (message?: string, talk?: Talk) => void;
   onBook: () => void;
   onToast: (message: string) => void;
 }) {
@@ -42,11 +45,16 @@ export default function Room(props: {
   const arrivals = useRef(new Map<string, number>());
   const active = useRef(0);
   const leaving = useRef(false);
+  /** 誰かと一緒にいた時間。帰るときに出す。 */
+  const together = useRef({ ms: 0, at: 0 });
 
   const apply = useCallback(
     (s: RoomState) => {
       const before = prev.current;
       prev.current = s;
+      const now = Date.now();
+      if (before && before.people.length > 1) together.current.ms += now - together.current.at;
+      together.current.at = now;
       const fresh = s.messages.filter((m) => m.id > last.current);
       if (fresh.length > 0) {
         last.current = fresh[fresh.length - 1].id;
@@ -184,7 +192,9 @@ export default function Room(props: {
     } catch {
       // 届かなくても、90秒で席は空く
     }
-    onLeave();
+    const minutes = Math.floor(together.current.ms / 60_000);
+    const s = prev.current;
+    onLeave(undefined, s && minutes >= 1 ? { topic: s.classId ? null : s.topic, minutes } : undefined);
   }
 
   async function send(e: FormEvent) {
@@ -335,8 +345,9 @@ export default function Room(props: {
                 <p>いまは、あなただけです。書いておくと、次に来た人が読めます。</p>
               ) : (
                 <>
-                  <p>誰か来るのを待っています。リンクを貼ると、登録なしでこの教室に入れます。</p>
-                  <button type="button" className="go sub" onClick={() => setSheet("invite")}>人を呼ぶ</button>
+                  <p>誰か来るのを待っています。この画面を開いたままにすると、来たときに音で知らせます。</p>
+                  <a className="go" href={callingUrl(state.topic, link)} target="_blank" rel="noopener noreferrer">Xで呼ぶ</a>
+                  <button type="button" className="ln" onClick={() => setSheet("invite")}>ほかの方法で呼ぶ</button>
                 </>
               )}
             </li>
@@ -413,8 +424,7 @@ export default function Room(props: {
               type="button"
               className="go"
               onClick={() => {
-                const post = `「${state.topic}」\n大人の放課後、教室を開けています。だれか話しませんか。`;
-                window.open(`https://x.com/intent/post?text=${encodeURIComponent(post)}&url=${encodeURIComponent(link)}`, "_blank", "noopener");
+                window.open(callingUrl(state.topic, link), "_blank", "noopener");
               }}
             >
               Xに書く

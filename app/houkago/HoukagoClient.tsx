@@ -5,7 +5,8 @@ import Link from "next/link";
 import { NAMES } from "@/lib/school/config";
 import { ApiError, call } from "./api";
 import { Door, Windows } from "./art";
-import Room from "./Room";
+import Room, { type Talk } from "./Room";
+import { talkedPost, talkedUrl } from "@/lib/school/share";
 import "./houkago.css";
 
 type HallRoom = { id: string; topic: string; cap: number; shut: boolean; n: number; voice: number };
@@ -25,6 +26,7 @@ export default function HoukagoClient({ invite }: { invite: { id: string; topic:
   const [asking, setAsking] = useState<Pending | null>(null);
   const [opening, setOpening] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [talk, setTalk] = useState<Talk | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -97,8 +99,9 @@ export default function HoukagoClient({ invite }: { invite: { id: string; topic:
   }, []);
 
   // Room の通話は、この関数が変わるとつなぎ直しになるので固定する
-  const leaveRoom = useCallback((message?: string) => {
+  const leaveRoom = useCallback((message?: string, talked?: Talk) => {
     if (message) setToast(message);
+    setTalk(talked ?? null);
     setView("hall");
   }, []);
 
@@ -149,6 +152,18 @@ export default function HoukagoClient({ invite }: { invite: { id: string; topic:
               void go(next);
             }}
           />
+        ) : null}
+        {talk ? (
+          <div className="veil" role="dialog" aria-modal="true" aria-label="帰り道">
+            <div className="sheet">
+              <h2>{talk.minutes}分、話しました</h2>
+              <p>Xに書くと、次に話す人が来るかもしれません。</p>
+              <p className="post">{talkedPost(talk)}</p>
+              <p className="small">相手の名前や話した中身は入りません。投稿する前に、文を直せます。</p>
+              <a className="go" href={talkedUrl(talk, window.location.origin)} target="_blank" rel="noopener noreferrer" onClick={() => setTalk(null)}>Xに書く</a>
+              <button type="button" className="ln" onClick={() => setTalk(null)}>書かずに帰る</button>
+            </div>
+          </div>
         ) : null}
         {toast ? <p className="toast" role="status">{toast}</p> : null}
       </div>
