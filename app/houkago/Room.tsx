@@ -33,7 +33,7 @@ export default function Room(props: {
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
   const [note, setNote] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<"keep" | "invite" | { person: Person } | null>(null);
+  const [sheet, setSheet] = useState<"keep" | "invite" | "settings" | { person: Person } | null>(null);
   const [door, setDoor] = useState<"open" | "close" | null>(null);
   const [voice, setVoice] = useState<VoiceInfo>(SILENT);
   const [busy, setBusy] = useState(false);
@@ -246,17 +246,7 @@ export default function Room(props: {
           <div className="board">
             <div className="bar">
               <button type="button" onClick={() => void leave()}>教室を出る</button>
-              <button
-                type="button"
-                aria-pressed={sound}
-                onClick={() => {
-                  setMuted(sound);
-                  setSound(!sound);
-                  if (!sound) play("come");
-                }}
-              >
-                {sound ? "音 あり" : "音 なし"}
-              </button>
+              <button type="button" onClick={() => setSheet("settings")}>設定</button>
             </div>
             <h2 className="chalk">{pairRoom ? `${others[0]?.name ?? "ふたり"}${others[0] ? "さんと" : "の教室"}` : state.topic}</h2>
             <p>
@@ -450,6 +440,29 @@ export default function Room(props: {
               }}
             >
               リンクをコピー
+            </button>
+            <button type="button" className="ln" onClick={() => setSheet(null)}>閉じる</button>
+          </div>
+        </div>
+      ) : null}
+
+      {sheet === "settings" ? (
+        <div className="veil" role="dialog" aria-modal="true" aria-label="設定">
+          <div className="sheet">
+            <h2>設定</h2>
+            <button
+              type="button"
+              className="set"
+              role="switch"
+              aria-checked={sound}
+              onClick={() => {
+                setMuted(sound);
+                setSound(!sound);
+                if (!sound) play("come");
+              }}
+            >
+              <span><b>教室の音</b>戸の音と、人が来たときの音。通話の声は変わりません。</span>
+              <i aria-hidden="true">{sound ? "あり" : "なし"}</i>
             </button>
             <button type="button" className="ln" onClick={() => setSheet(null)}>閉じる</button>
           </div>

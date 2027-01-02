@@ -167,3 +167,7 @@
 }
 .hk a.go { display: grid; place-items: center; text-align: center; text-decoration: none; }
 .hk .post { white-space: pre-line; text-align: left; background: #f3f6fb; border: 1px solid #b9c6da; border-radius: 10px; padding: 12px 14px; line-height: 1.6; }
+.hk .set { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; text-align: left; padding: 12px 14px; border: 1px solid #b9c6da; border-radius: 10px; font-size: 14px; line-height: 1.5; color: #4b5870; }
+.hk .set b { display: block; font-size: 16px; color: var(--ink); }
+.hk .set i { flex: none; min-width: 64px; text-align: center; font-style: normal; font-weight: 700; padding: 6px 12px; border-radius: 99px; background: #e3e8f0; color: #4b5870; }
+.hk .set[aria-checked="true"] i { background: var(--navy); color: #fff; }
