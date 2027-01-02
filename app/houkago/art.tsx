@@ -142,12 +142,17 @@ export function Face({ look, loud = false }: { look: Look; loud?: boolean }) {
 }
 
 export function Seat({ look, voice, loud = false }: { look: Look | null; voice: VoiceMode; loud?: boolean }) {
+  // soft は首まで描かれた絵なので、服を上に重ねる
+  const soft = look?.icon.startsWith("soft") ?? false;
   return (
     <svg viewBox="0 -14 80 90" aria-hidden="true">
       {look ? (
         <g className="per">
-          <path fill={COLORS[look.color]} d="M17 56q0-20 23-20t23 20z" />
-          {isAnimal(look.icon) ? (
+          {soft ? <Face look={look} loud={loud} /> : null}
+          <path fill={COLORS[look.color]} d={soft ? "M14 58Q14 46 28 43.5L40 53l12-9.5Q66 46 66 58z" : "M17 56q0-20 23-20t23 20z"} />
+          {soft ? (
+            <path fill="#fff" d="M28 43l12 9 12-9 2.5 3.5L41 57h-2L25.5 46.5z" />
+          ) : isAnimal(look.icon) ? (
             <path fill="#fff" d="M33 37.5h14l-7 8z" opacity=".9" />
           ) : (
             <>
@@ -155,7 +160,7 @@ export function Seat({ look, voice, loud = false }: { look: Look | null; voice: 
               <path fill="#f0bd9c" d="M35.5 38h9v6.5L40 50l-4.5-5.5z" />
             </>
           )}
-          <Face look={look} loud={loud} />
+          {soft ? null : <Face look={look} loud={loud} />}
           {loud ? (
             <g className="waves" fill="none" stroke="#e8792b" strokeWidth="2.8" strokeLinecap="round">
               <path d="M69 15q4 7 0 14M11 15q-4 7 0 14" />

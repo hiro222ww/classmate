@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { lookOf, lookText, parseLook } from "./look";
+import { existsSync } from "node:fs";
+import { GROUPS, isAnimal, lookOf, lookText, parseLook } from "./look";
 
 describe("アイコン", () => {
+  it("並べた顔は、番号が重ならず、画像がある", () => {
+    const ids = GROUPS.flatMap((g) => g.icons.map((i) => i.id));
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) {
+      expect(`${id}-0`).toMatch(/^[a-z0-9]{1,12}-[0-9]$/);
+      if (!isAnimal(id)) expect(existsSync(`public/faces/${id}.webp`), id).toBe(true);
+    }
+  });
   it("用意したものだけ通す", () => {
     expect(parseLook("cat-2")).toEqual({ icon: "cat", color: 2 });
     expect(parseLook("girl12-0")).toEqual({ icon: "girl12", color: 0 });

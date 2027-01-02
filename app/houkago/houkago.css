@@ -177,7 +177,7 @@
 @keyframes hk-talk { from { transform: scaleY(.35); } to { transform: scaleY(1); } }
 @keyframes hk-wave { from { opacity: .2; } 40% { opacity: 1; } to { opacity: .2; } }
 .hk .looks { display: grid; gap: 8px; }
-.hk .icons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.hk .icons { grid-auto-rows: 76px; max-height: 290px; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .hk .icons button { border: 2px solid #d5dceb; border-radius: 12px; background: #f3f6fb; padding: 4px 0; }
 .hk .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .hk .tabs button { border-radius: 99px; background: #e3e8f0; padding: 8px 0; font-size: 14px; font-weight: 700; }
