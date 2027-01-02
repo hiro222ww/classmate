@@ -154,7 +154,7 @@
 .hk .err { color: #a31713; font-size: 14px; }
 .hk .veil { position: absolute; inset: 0; background: #122f5ecc; z-index: 4; display: grid; align-items: end; }
 .hk .sheet { padding-bottom: calc(12px + env(safe-area-inset-bottom)); max-height: 100%; overflow-y: auto; }
-.hk .sheet a { color: var(--navy); }
+.hk .sheet a:not(.go) { color: var(--navy); }
 .hk .sheet .danger { background: #a31713; }
 .hk .toast { position: absolute; left: 14px; right: 14px; top: 12px; z-index: 7; background: #ffd34d; padding: 12px 16px; border-radius: 6px; font-weight: 700; }
 .hk .badge { justify-self: start; background: #ffd34d; border-radius: 3px; padding: 1px 9px; font-size: 14px; font-weight: 700; }

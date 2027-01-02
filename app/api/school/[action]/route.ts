@@ -111,6 +111,16 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ action: st
   const p_room = String(body.room ?? "");
   if (!UUID.test(p_room)) return fail("invalid");
   switch (action) {
+    // Xで人を呼びに行く間、席を4分ほど残す（90秒応答がないと帰ったとみなすため、先の時刻を書く）
+    case "calling": {
+      const { error } = await supabaseAdmin
+        .from("school_people")
+        .update({ last_seen_at: new Date(now.getTime() + 150_000).toISOString() })
+        .eq("token_hash", p_token)
+        .eq("room_id", p_room);
+      if (error) console.error("[school] calling", error.message);
+      return error ? fail("server", 500) : NextResponse.json({ ok: true, data: {} });
+    }
     case "join":
       return call("join", { p_room });
     case "state":

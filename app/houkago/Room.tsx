@@ -46,6 +46,8 @@ export default function Room(props: {
   const active = useRef(0);
   const leaving = useRef(false);
   /** 誰かと一緒にいた時間。帰るときに出す。 */
+  /** Xを開きに行った時刻。戻るまで席を残す。 */
+  const calling = useRef(0);
   const together = useRef({ ms: 0, at: 0 });
 
   const apply = useCallback(
@@ -116,12 +118,15 @@ export default function Room(props: {
     active.current = Date.now();
     void tick();
     const onHide = () => {
-      if (leaving.current) return;
+      if (leaving.current || Date.now() - calling.current < 10_000) return;
       navigator.sendBeacon("/api/school/away", new Blob(["{}"], { type: "application/json" }));
     };
     const title = document.title;
     const onShow = () => {
       if (!document.hidden) document.title = title;
+      else if (!leaving.current && Date.now() - calling.current < 10_000) {
+        navigator.sendBeacon("/api/school/calling", new Blob([JSON.stringify({ room: id })], { type: "application/json" }));
+      }
     };
     window.addEventListener("pagehide", onHide);
     document.addEventListener("visibilitychange", onShow);
@@ -134,7 +139,7 @@ export default function Room(props: {
       mesh.current?.stop();
       mesh.current = null;
     };
-  }, [refresh]);
+  }, [refresh, id]);
 
   useEffect(() => {
     if (!door) return;
@@ -345,8 +350,8 @@ export default function Room(props: {
                 <p>いまは、あなただけです。書いておくと、次に来た人が読めます。</p>
               ) : (
                 <>
-                  <p>誰か来るのを待っています。この画面を開いたままにすると、来たときに音で知らせます。</p>
-                  <a className="go" href={callingUrl(state.topic, link)} target="_blank" rel="noopener noreferrer">Xで呼ぶ</a>
+                  <p>誰か来るのを待っています。{sound ? "この画面を開いたままにすると、来たときに音で知らせます。" : "この画面を開いたまま、お待ちください。"}</p>
+                  <a className="go" href={callingUrl(state.topic, link)} target="_blank" rel="noopener noreferrer" onClick={() => { calling.current = Date.now(); }}>Xで呼ぶ</a>
                   <button type="button" className="ln" onClick={() => setSheet("invite")}>ほかの方法で呼ぶ</button>
                 </>
               )}
@@ -424,6 +429,7 @@ export default function Room(props: {
               type="button"
               className="go"
               onClick={() => {
+                calling.current = Date.now();
                 window.open(callingUrl(state.topic, link), "_blank", "noopener");
               }}
             >
