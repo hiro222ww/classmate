@@ -1,3 +1,4 @@
+import { lookText, parseLook } from "@/lib/school/look";
 import { createHash, randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
@@ -88,6 +89,13 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ action: st
   }
   if (action === "book") return call("book");
   if (!token) return fail("hello", 401);
+  if (action === "look") {
+    const look = parseLook(body.look);
+    if (!look) return fail("invalid");
+    const { error } = await supabaseAdmin.from("school_people").update({ look: lookText(look) }).eq("token_hash", sha(token));
+    if (error) console.error("[school] look", error.message);
+    return error ? fail("server", 500) : NextResponse.json({ ok: true, data: {} });
+  }
   if (action === "leave") return call("leave");
   if (action === "away") return call("away");
   if (action === "sit") return hours.open ? call("sit", { p_topic: topicOfDay(now) }) : fail("night", 409);

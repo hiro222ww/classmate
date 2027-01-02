@@ -171,3 +171,16 @@
 .hk .set b { display: block; font-size: 16px; color: var(--ink); }
 .hk .set i { flex: none; min-width: 64px; text-align: center; font-style: normal; font-weight: 700; padding: 6px 12px; border-radius: 99px; background: #e3e8f0; color: #4b5870; }
 .hk .set[aria-checked="true"] i { background: var(--navy); color: #fff; }
+.hk .loud .mouth { transform-box: fill-box; transform-origin: 50% 20%; animation: hk-talk .28s ease-in-out infinite alternate; }
+.hk .waves path { animation: hk-wave .7s ease-out infinite; }
+.hk .waves path:nth-child(2) { animation-delay: .18s; }
+@keyframes hk-talk { from { transform: scaleY(.35); } to { transform: scaleY(1); } }
+@keyframes hk-wave { from { opacity: .2; } 40% { opacity: 1; } to { opacity: .2; } }
+.hk .looks { display: grid; gap: 8px; }
+.hk .icons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.hk .icons button { border: 2px solid #d5dceb; border-radius: 12px; background: #f3f6fb; padding: 6px 0; }
+.hk .icons svg { display: block; width: 56px; margin: auto; }
+.hk .icons button[aria-pressed="true"] { border-color: var(--navy); background: #dfe9fa; }
+.hk .colors { display: flex; gap: 12px; padding: 2px 0 6px; }
+.hk .colors button { flex: none; width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 50%; border: 3px solid #fff; outline: 2px solid #d5dceb; }
+.hk .colors button[aria-pressed="true"] { outline: 3px solid var(--navy); }

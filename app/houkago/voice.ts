@@ -17,6 +17,8 @@ type Peer = {
 const GATHER_MS = 1500;
 const CONNECT_MS = 12_000;
 const LOST_MS = 6_000;
+/** これより大きければ「声を出している」とみなす（0〜1）。 */
+const LOUD = 0.02;
 
 async function iceServers(): Promise<RTCIceServer[]> {
   const stun = { urls: "stun:stun.l.google.com:19302" };
@@ -126,6 +128,22 @@ export class Voice {
       if (this.me < t.id && !this.peers.has(t.id)) void this.offer(t).catch(() => this.drop(t.id));
     }
     this.emit();
+  }
+
+  /** いま声を出している人。音の大きさを返さないブラウザでは空になる。 */
+  async speaking(): Promise<string[]> {
+    const ids: string[] = [];
+    let mine = false;
+    for (const [id, { pc, connected }] of this.peers) {
+      if (!connected) continue;
+      const heard = pc.getReceivers().some((r) => r.getSynchronizationSources().some((s) => (s.audioLevel ?? 0) > LOUD));
+      if (heard) ids.push(id);
+      if (mine || this.muted || this.mode !== "talk") continue;
+      (await pc.getStats()).forEach((s) => {
+        if (s.type === "media-source" && s.kind === "audio" && (s.audioLevel ?? 0) > LOUD) mine = true;
+      });
+    }
+    return mine ? [...ids, this.me] : ids;
   }
 
   private targets() {

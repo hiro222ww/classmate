@@ -2,12 +2,13 @@
 
 import { FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, call } from "./api";
-import { colorOf, Seat } from "./art";
+import { COLORS, COLOR_LABEL, ICONS, ICON_LABEL, lookOf, lookText, type Look } from "@/lib/school/look";
+import { Face, Seat } from "./art";
 import { isMuted, play, setMuted } from "./sound";
 import { callingUrl } from "@/lib/school/share";
 import { Voice, type Signal, type VoiceInfo, type VoiceMode } from "./voice";
 
-type Person = { id: string; name: string; voice: VoiceMode; epoch: string | null };
+type Person = { id: string; name: string; look?: string | null; voice: VoiceMode; epoch: string | null };
 type Message = { id: number; who: string | null; name: string; body: string };
 export type RoomState = {
   room: string; topic: string; cap: number; shut: boolean; mine: boolean;
@@ -19,7 +20,8 @@ export type RoomState = {
 
 export type Talk = { topic: string | null; minutes: number };
 
-const LABEL: Record<VoiceMode, string> = { talk: "話す", hear: "聞く", none: "文字だけ" };
+const LABEL: Record<VoiceMode, string> = { talk: "通話中", hear: "聞いています", none: "文字だけ" };
+const CHOICE: Record<VoiceMode, string> = { talk: "話す", hear: "聞く", none: "入らない" };
 const SILENT: VoiceInfo = { mode: "none", muted: false, blocked: false, connecting: false };
 
 export default function Room(props: {
@@ -36,6 +38,7 @@ export default function Room(props: {
   const [sheet, setSheet] = useState<"keep" | "invite" | "settings" | { person: Person } | null>(null);
   const [door, setDoor] = useState<"open" | "close" | null>(null);
   const [voice, setVoice] = useState<VoiceInfo>(SILENT);
+  const [loud, setLoud] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [sound, setSound] = useState(() => !isMuted());
 
@@ -45,9 +48,9 @@ export default function Room(props: {
   const arrivals = useRef(new Map<string, number>());
   const active = useRef(0);
   const leaving = useRef(false);
-  /** 誰かと一緒にいた時間。帰るときに出す。 */
   /** Xを開きに行った時刻。戻るまで席を残す。 */
   const calling = useRef(0);
+  /** 誰かと一緒にいた時間。帰るときに出す。 */
   const together = useRef({ ms: 0, at: 0 });
 
   const apply = useCallback(
@@ -140,6 +143,28 @@ export default function Room(props: {
       mesh.current = null;
     };
   }, [refresh, id]);
+
+  // 声を出している人の口を動かす
+  const inCall = voice.mode !== "none";
+  useEffect(() => {
+    if (!inCall) return;
+    const until = new Map<string, number>();
+    let shown = "";
+    const timer = window.setInterval(async () => {
+      const ids = (await mesh.current?.speaking().catch(() => [])) ?? [];
+      const now = performance.now();
+      for (const p of ids) until.set(p, now + 450);
+      const list = [...until].filter(([, t]) => t > now).map(([p]) => p).sort();
+      if (list.join() !== shown) {
+        shown = list.join();
+        setLoud(list);
+      }
+    }, 150);
+    return () => {
+      window.clearInterval(timer);
+      setLoud([]);
+    };
+  }, [inCall]);
 
   useEffect(() => {
     if (!door) return;
@@ -277,11 +302,11 @@ export default function Room(props: {
         <ul className="seats" ref={seats}>
           {Array.from({ length: Math.max(state.cap, state.people.length) }, (_, i) => {
             const p = state.people[i];
-            if (!p) return <li key={`empty-${i}`} className="empty"><Seat color={null} voice="none" />空席</li>;
+            if (!p) return <li key={`empty-${i}`} className="empty"><Seat look={null} voice="none" />空席</li>;
             const mine = p.id === state.me;
             const body = (
               <>
-                <Seat color={colorOf(p.id, mine)} voice={p.voice} />
+                <Seat look={lookOf(p.id, p.look)} voice={p.voice} loud={loud.includes(p.id) && p.voice === "talk"} />
                 <b>{mine ? "あなた" : p.name}</b>
                 {LABEL[p.voice]}
               </>
@@ -301,8 +326,8 @@ export default function Room(props: {
         <div className="call" role="group" aria-label="通話への参加">
           {(["talk", "hear", "none"] as const).map((m) => (
             <button key={m} type="button" aria-pressed={voice.mode === m} disabled={busy} onClick={() => void choose(m)}>
-              {m === "none" ? "入らない" : LABEL[m]}
-              <small>{{ talk: "手を挙げる", hear: "マイクなし", none: "文字だけ" }[m]}</small>
+              {CHOICE[m]}
+              <small>{{ talk: "声で参加", hear: "マイクなし", none: "文字だけ" }[m]}</small>
             </button>
           ))}
         </div>
@@ -450,6 +475,12 @@ export default function Room(props: {
         <div className="veil" role="dialog" aria-modal="true" aria-label="設定">
           <div className="sheet">
             <h2>設定</h2>
+            <LookPicker
+              look={lookOf(state.me, state.people.find((p) => p.id === state.me)?.look)}
+              busy={busy}
+              onPick={(l) => void act(() => call("look", { look: lookText(l) }))}
+            />
+            {note ? <p className="err" role="alert">{note}</p> : null}
             <button
               type="button"
               className="set"
@@ -587,6 +618,27 @@ function PersonSheet(props: {
         <button type="button" className="go danger" onClick={onReport}>通報して、もう会わないようにする</button>
         {canKick ? <button type="button" className="go sub" onClick={onKick}>通報せずに、教室を出てもらう</button> : null}
         <button type="button" className="ln" onClick={onClose}>閉じる</button>
+      </div>
+    </div>
+  );
+}
+
+function LookPicker({ look, busy, onPick }: { look: Look; busy: boolean; onPick: (l: Look) => void }) {
+  return (
+    <div className="looks">
+      <b>アイコン</b>
+      <div className="icons" role="group" aria-label="絵">
+        {ICONS.map((icon) => (
+          <button key={icon} type="button" aria-label={ICON_LABEL[icon]} aria-pressed={icon === look.icon} disabled={busy} onClick={() => onPick({ ...look, icon })}>
+            <svg viewBox="18 -8 44 50" aria-hidden="true"><Face look={{ ...look, icon }} /></svg>
+          </button>
+        ))}
+      </div>
+      <b>服の色</b>
+      <div className="colors" role="group" aria-label="服の色">
+        {COLORS.map((c, i) => (
+          <button key={c} type="button" aria-label={COLOR_LABEL[i]} aria-pressed={i === look.color} disabled={busy} style={{ background: c }} onClick={() => onPick({ ...look, color: i })} />
+        ))}
       </div>
     </div>
   );
