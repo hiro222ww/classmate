@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, call } from "./api";
-import { COLORS, COLOR_LABEL, ICONS, ICON_LABEL, lookOf, lookText, type Look } from "@/lib/school/look";
+import { COLORS, COLOR_LABEL, GROUPS, lookOf, lookText, type Look } from "@/lib/school/look";
 import { Face, Seat } from "./art";
 import { isMuted, play, setMuted } from "./sound";
 import { callingUrl } from "@/lib/school/share";
@@ -624,13 +624,19 @@ function PersonSheet(props: {
 }
 
 function LookPicker({ look, busy, onPick }: { look: Look; busy: boolean; onPick: (l: Look) => void }) {
+  const [tab, setTab] = useState(() => Math.max(0, GROUPS.findIndex((g) => g.icons.some((i) => i.id === look.icon))));
   return (
     <div className="looks">
       <b>アイコン</b>
+      <div className="tabs" role="group" aria-label="アイコンの種類">
+        {GROUPS.map((g, i) => (
+          <button key={g.name} type="button" aria-pressed={i === tab} onClick={() => setTab(i)}>{g.name}</button>
+        ))}
+      </div>
       <div className="icons" role="group" aria-label="絵">
-        {ICONS.map((icon) => (
-          <button key={icon} type="button" aria-label={ICON_LABEL[icon]} aria-pressed={icon === look.icon} disabled={busy} onClick={() => onPick({ ...look, icon })}>
-            <svg viewBox="18 -8 44 50" aria-hidden="true"><Face look={{ ...look, icon }} /></svg>
+        {GROUPS[tab].icons.map(({ id, label }) => (
+          <button key={id} type="button" aria-label={label} aria-pressed={id === look.icon} disabled={busy} onClick={() => onPick({ ...look, icon: id })}>
+            <svg viewBox="8 -13 64 62" aria-hidden="true"><Face look={{ ...look, icon: id }} /></svg>
           </button>
         ))}
       </div>

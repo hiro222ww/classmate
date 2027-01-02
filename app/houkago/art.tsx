@@ -1,4 +1,4 @@
-import { COLORS, type Icon, type Look } from "@/lib/school/look";
+import { COLORS, isAnimal, type Animal, type Look } from "@/lib/school/look";
 import type { VoiceMode } from "./voice";
 
 export function Windows() {
@@ -55,10 +55,9 @@ export function Door({ people, lit }: { people: number; lit: boolean }) {
 }
 
 const LINE = "#3b2a20";
-const SKIN = "#ffe0c2";
 
 /** 頭の絵。中心は (40, 24)、半径は15くらい。 */
-function Head({ icon }: { icon: Icon }) {
+function Head({ icon }: { icon: Animal }) {
   switch (icon) {
     case "cat":
       return (
@@ -108,25 +107,24 @@ function Head({ icon }: { icon: Icon }) {
           <path d="M40 18q4-6 9-2 5 5 1 13-4 7-10 7t-10-7q-4-8 1-13 5-4 9 2z" fill="#fff" />
         </g>
       );
-    case "short":
-      return (
-        <g>
-          <circle cx="40" cy="25" r="14.5" fill={SKIN} />
-          <path d="M25 25Q22 7 40 7t15 18q-2-7-6-9-10 4-18 0-4 2-6 9z" fill="#3a2b28" />
-        </g>
-      );
-    case "long":
-      return (
-        <g>
-          <path d="M24 38Q20 7 40 7t16 31q-8 3-16 3t-16-3z" fill="#5a3a2c" />
-          <circle cx="40" cy="25" r="13.5" fill={SKIN} />
-          <path d="M25.5 24Q25 8 40 8t14.5 16q-2-6-7-8-9 3-15 0-5 2-7 8z" fill="#5a3a2c" />
-        </g>
-      );
   }
 }
 
 export function Face({ look, loud = false }: { look: Look; loud?: boolean }) {
+  if (!isAnimal(look.icon)) {
+    const skin = look.icon.startsWith("girl") ? "#fad2bc" : "#fad0b4";
+    return (
+      <g className={loud ? "face loud" : "face"}>
+        <image href={`/faces/${look.icon}.webp`} x="7" y="-15" width="66" height="66" />
+        {loud ? (
+          <>
+            <path d="M33.5 35q0-2.8 6.5-2.8t6.5 2.8-6.5 3-6.5-3z" fill={skin} />
+            <path className="mouth" d="M36.8 33.8h6.4q0 4.6-3.2 4.6t-3.2-4.6z" fill="#a8362c" />
+          </>
+        ) : null}
+      </g>
+    );
+  }
   const beak = look.icon === "chick" || look.icon === "penguin";
   return (
     <g className={loud ? "face loud" : "face"}>
@@ -146,16 +144,23 @@ export function Face({ look, loud = false }: { look: Look; loud?: boolean }) {
 
 export function Seat({ look, voice, loud = false }: { look: Look | null; voice: VoiceMode; loud?: boolean }) {
   return (
-    <svg viewBox="0 -8 80 84" aria-hidden="true">
+    <svg viewBox="0 -14 80 90" aria-hidden="true">
       {look ? (
         <g className="per">
           <path fill={COLORS[look.color]} d="M17 56q0-20 23-20t23 20z" />
-          <path fill="#fff" d="M33 37.5h14l-7 8z" opacity=".9" />
+          {isAnimal(look.icon) ? (
+            <path fill="#fff" d="M33 37.5h14l-7 8z" opacity=".9" />
+          ) : (
+            <>
+              <path fill="#fff" d="M31 40h18l2 5-11 10-11-10z" />
+              <path fill="#f0bd9c" d="M35.5 38h9v6.5L40 50l-4.5-5.5z" />
+            </>
+          )}
           <Face look={look} loud={loud} />
           {loud ? (
             <g className="waves" fill="none" stroke="#e8792b" strokeWidth="2.8" strokeLinecap="round">
-              <path d="M61 17q4 7 0 14M19 17q-4 7 0 14" />
-              <path d="M67 12q7 12 0 24M13 12q-7 12 0 24" />
+              <path d="M69 15q4 7 0 14M11 15q-4 7 0 14" />
+              <path d="M75 10q7 12 0 24M5 10q-7 12 0 24" />
             </g>
           ) : null}
         </g>

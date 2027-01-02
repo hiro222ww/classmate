@@ -1,6 +1,6 @@
 -- アイコン（絵の種類と色の番号）。何度実行しても同じ結果になる。
 ALTER TABLE public.school_people ADD COLUMN IF NOT EXISTS look text NULL
-  CHECK (look ~ '^[a-z]{1,10}-[0-9]$');
+  CHECK (look ~ '^[a-z0-9]{1,12}-[0-9]$');
 
 CREATE OR REPLACE FUNCTION public.school_state(p_token text, p_room uuid, p_after bigint)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$

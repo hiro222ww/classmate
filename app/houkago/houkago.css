@@ -178,8 +178,11 @@
 @keyframes hk-wave { from { opacity: .2; } 40% { opacity: 1; } to { opacity: .2; } }
 .hk .looks { display: grid; gap: 8px; }
 .hk .icons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.hk .icons button { border: 2px solid #d5dceb; border-radius: 12px; background: #f3f6fb; padding: 6px 0; }
-.hk .icons svg { display: block; width: 56px; margin: auto; }
+.hk .icons button { border: 2px solid #d5dceb; border-radius: 12px; background: #f3f6fb; padding: 4px 0; }
+.hk .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.hk .tabs button { border-radius: 99px; background: #e3e8f0; padding: 8px 0; font-size: 14px; font-weight: 700; }
+.hk .tabs button[aria-pressed="true"] { background: var(--navy); color: #fff; }
+.hk .icons svg { display: block; width: 66px; max-width: 100%; margin: auto; }
 .hk .icons button[aria-pressed="true"] { border-color: var(--navy); background: #dfe9fa; }
 .hk .colors { display: flex; gap: 12px; padding: 2px 0 6px; }
 .hk .colors button { flex: none; width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 50%; border: 3px solid #fff; outline: 2px solid #d5dceb; }
