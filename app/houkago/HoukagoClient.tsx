@@ -380,7 +380,6 @@ function BookView(props: { onHall: () => void; onEnter: (room: string) => void; 
       </div>
       <div className="foot">
         <button type="button" className="ln out" onClick={onHall}>教室をさがす</button>
-        <a className="ln out small" href="/classic">以前のClassmateのクラスはこちら</a>
       </div>
       {quitting ? (
         <div className="veil" role="dialog" aria-modal="true" aria-label="確認" style={{ position: "fixed" }}>

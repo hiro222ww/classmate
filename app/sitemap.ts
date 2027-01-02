@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { SITE_ORIGIN } from "@/lib/seo";
+import { schoolHome } from "@/lib/school/config";
 
 /**
  * Public marketing / legal pages only.
@@ -23,7 +24,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   // トップが新しい教室のときは、以前のホームと紹介ページを検索に出さない
   const paths =
-    process.env.SCHOOL_HOME === "1"
+    schoolHome()
       ? PUBLIC_PATHS.filter((p) => p.path !== "/" && p.path !== "/about")
       : PUBLIC_PATHS;
 

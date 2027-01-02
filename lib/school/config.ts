@@ -17,6 +17,9 @@ export const NAMES = [
   "たく", "しお", "ことり", "さく", "のあ", "みお", "かえで", "あお", "りく", "ちか",
 ];
 
+/** トップを新しい教室にするか。SCHOOL_HOME="0" のときだけ、以前のホームに戻す。 */
+export const schoolHome = () => process.env.SCHOOL_HOME !== "0";
+
 const JST = 9 * 3_600_000;
 
 export function topicOfDay(now: Date): string {

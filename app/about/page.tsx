@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import {
   CLASS_SLOT_MONTHLY_YEN,
   formatTopicPlanLine,
 } from "@/lib/planTiers";
 import LegalPageShell from "@/components/legal/LegalPageShell";
 import { buildPublicPageMetadata } from "@/lib/seo";
+import { schoolHome } from "@/lib/school/config";
 
 export const metadata: Metadata = buildPublicPageMetadata({
   title: "Classmateについて",
@@ -15,6 +17,8 @@ export const metadata: Metadata = buildPublicPageMetadata({
 });
 
 export default function AboutPage() {
+  // 以前のサービスの紹介なので、新しい教室がトップの間は出さない
+  if (schoolHome()) redirect("/houkago");
   return (
     <LegalPageShell>
       <h1 style={{ fontSize: 28, fontWeight: "bold", marginBottom: 16 }}>

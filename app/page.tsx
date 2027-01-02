@@ -10,18 +10,18 @@ import {
   buildWebApplicationJsonLd,
   buildWebsiteJsonLd,
 } from "@/lib/seo";
+import { schoolHome } from "@/lib/school/config";
 
 export const metadata: Metadata = buildHomeMetadata();
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 /**
- * SCHOOL_HOME=1 のとき、トップは新しい「放課後の教室」になる。
- * 以前のホームは消えておらず、/classic を開いた人にはこれまで通り表示される。
- * 環境変数を外せば、すぐ元に戻る。
+ * トップは「放課後の教室」。以前のホームは消えておらず、/classic を開いた人にだけ表示される。
+ * 環境変数 SCHOOL_HOME=0 で、以前のホームに戻る。
  */
 async function toSchool(searchParams: Props["searchParams"]) {
-  if (process.env.SCHOOL_HOME !== "1") return;
+  if (!schoolHome()) return;
   if ((await cookies()).get("cm_classic")?.value === "1") return;
   const params = await searchParams;
   // ログインの戻り先や以前の通知リンクは、これまで通り以前のホームが受け取る

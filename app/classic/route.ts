@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 /**
  * 以前のClassmateを開く入口。/classic で旧ホームに、/classic?off=1 で新しいホームに戻る。
- * 新しいホームからは、以前のクラスを持つ人のために小さくリンクしている。
+ * どこからもリンクしていない。
  */
 export function GET(req: NextRequest) {
   const url = req.nextUrl.clone();
