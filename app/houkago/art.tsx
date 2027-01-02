@@ -112,13 +112,12 @@ function Head({ icon }: { icon: Animal }) {
 
 export function Face({ look, loud = false }: { look: Look; loud?: boolean }) {
   if (!isAnimal(look.icon)) {
-    const skin = look.icon.startsWith("girl") ? "#fad2bc" : "#fad0b4";
     return (
       <g className={loud ? "face loud" : "face"}>
         <image href={`/faces/${look.icon}.webp`} x="7" y="-15" width="66" height="66" />
         {loud ? (
           <>
-            <path d="M33.5 35q0-2.8 6.5-2.8t6.5 2.8-6.5 3-6.5-3z" fill={skin} />
+            <path d="M33.5 35q0-2.8 6.5-2.8t6.5 2.8-6.5 3-6.5-3z" fill="#fbd3bc" />
             <path className="mouth" d="M36.8 33.8h6.4q0 4.6-3.2 4.6t-3.2-4.6z" fill="#a8362c" />
           </>
         ) : null}
